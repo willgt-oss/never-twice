@@ -1,0 +1,12 @@
+---
+description: Record your choice for the last NeverTwice check (reuse, adapt or build)
+argument-hint: reuse|adapt|build <n>
+disable-model-invocation: true
+allowed-tools: Bash(sh "${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/bin/run":*)
+---
+
+The developer typed this command. The line below was run by Claude Code before this message reached you; you did not run it.
+
+!`sh "${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/bin/run" choose --from-command $ARGUMENTS`
+
+Tell the developer in one line what the output above says. Do not run any other command for this, and do not change the choice.

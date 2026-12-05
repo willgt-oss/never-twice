@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "fetchedAt": "2026-11-20T10:00:00.000Z",
+  "source": "fixture",
+  "modules": [
+    { "id": "rate-limiter", "name": "Rate limiter", "what": "Token bucket rate limiting for HTTP handlers", "tested": "tested", "maintainer": "dev-a", "licence": "MIT", "author": "dev-a", "reuseReported": 12, "sizeBytes": 4200, "version": "1.2.0" },
+    { "id": "csv-export", "name": "CSV export", "what": "Stream rows to a CSV file with correct quoting", "tested": "not tested", "maintainer": "dev-b", "licence": "Apache-2.0", "author": "dev-b", "reuseReported": 3, "sizeBytes": 1800, "version": "0.4.1" },
+    { "name": "Retry helper", "what": "Retry a failing call with exponential backoff" }
+  ]
+}

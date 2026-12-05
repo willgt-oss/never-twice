@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "fetchedAt": "2026-11-20T10:00:00.000Z",
+  "source": "fixture",
+  "packages": [
+    {
+      "id": "rate-limiter", "name": "Rate limiter", "what": "Token bucket rate limiting for HTTP handlers", "version": "1.2.0",
+      "capabilities": ["rate-limiting", "token-bucket"], "licence": "MIT", "author": "dev-a", "maintainer": "dev-a", "tested": "tested",
+      "reference": true, "checks": 4, "reuseReported": 12,
+      "files": [
+        { "path": "SPEC.md", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "size": 100 },
+        { "path": "reference/src/limiter.js", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "size": 4200 },
+        { "path": "reference/src/util.js", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "size": 300 }
+      ]
+    },
+    {
+      "id": "csv-export", "name": "CSV export", "what": "Stream rows to a CSV file with correct quoting", "version": "0.4.1",
+      "capabilities": ["csv-export"], "licence": "Apache-2.0", "author": "dev-b", "maintainer": "dev-b", "tested": "not tested",
+      "reference": false, "checks": 2,
+      "files": [ { "path": "SPEC.md", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "size": 100 } ]
+    },
+    {
+      "id": "broken-one", "name": "Broken one", "what": "A row missing a file hash", "version": "0.1.0", "licence": "MIT",
+      "files": [ { "path": "SPEC.md", "size": 100 } ]
+    }
+  ]
+}

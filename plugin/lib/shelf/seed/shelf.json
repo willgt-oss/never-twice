@@ -1,0 +1,75 @@
+{
+  "version": 2,
+  "fetchedAt": null,
+  "source": "shelf",
+  "packages": [
+    {
+      "id": "stale-result-guard",
+      "name": "Stale result guard",
+      "what": "Drops the answer of an older async call when a newer one has started",
+      "version": "0.1.0",
+      "capabilities": [
+        "stale-async-result-guard"
+      ],
+      "licence": "Apache-2.0",
+      "author": "WillGT",
+      "maintainer": "WillGT",
+      "tested": "tested",
+      "reuseReported": null,
+      "reference": true,
+      "checks": 7,
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "size": 11358
+        },
+        {
+          "path": "NOTICE",
+          "sha256": "c021ed815e984e619ca5d53ac6bdc0466bc2bcdd81aafd20ebc3bd019dcfcdb6",
+          "size": 156
+        },
+        {
+          "path": "README.md",
+          "sha256": "99ed73971c71cbc876a4f1346909268e5fe2e14451d7bf57c4b8ca6f08c04069",
+          "size": 1495
+        },
+        {
+          "path": "SPEC.md",
+          "sha256": "ca35582b7dc5138fa6c0a9df1161af6314581ecc01d2691a6c55dc92fbbeea46",
+          "size": 3768
+        },
+        {
+          "path": "ac.feature",
+          "sha256": "c104aa45b69413848ad9c7460c5ac5515b55ff2c1ee0bf53ada17f635ba9e1e9",
+          "size": 1773
+        },
+        {
+          "path": "checks/scenarios.test.mjs",
+          "sha256": "4ff94e76eb827fd0fdc98cc2ed803145491650f61065990f2c64cd68db9d4ac9",
+          "size": 4330
+        },
+        {
+          "path": "reference/package.json",
+          "sha256": "0b7e2035636621ba0dedd0b5beedb1128e9eeb56f23f527f6e23e48985dac108",
+          "size": 368
+        },
+        {
+          "path": "reference/src/latestGuard.d.ts",
+          "sha256": "4d7e192f5a325e80a389e838ee05ad2e1eb282084ec4e3c00c6039f88ecffad0",
+          "size": 324
+        },
+        {
+          "path": "reference/src/latestGuard.js",
+          "sha256": "f766c10da4a1ed3c11b4246f5cf742a1d43ef06bdf8ac6740c290f12cc7dd2de",
+          "size": 411
+        },
+        {
+          "path": "reference/tests/latestGuard.test.js",
+          "sha256": "efd125ab30563d6237b50e7e88429ad7d0682d7066a4c6c4734366cdc6895d20",
+          "size": 3642
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "never-twice/module.fetched.schema.json",
+  "title": "module.fetched",
+  "type": "object",
+  "required": [
+    "id",
+    "kind",
+    "family",
+    "actor_type",
+    "actor_id",
+    "occurred_at",
+    "source",
+    "idempotency_key",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "kind": {
+      "const": "module.fetched"
+    },
+    "family": {
+      "const": "local"
+    },
+    "actor_type": {
+      "enum": [
+        "human",
+        "tool"
+      ]
+    },
+    "actor_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "occurred_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "source": {
+      "const": "never-twice"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "package_id",
+        "version",
+        "result"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "package_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$"
+        },
+        "result": {
+          "enum": [
+            "placed",
+            "refused",
+            "offline"
+          ]
+        }
+      }
+    }
+  }
+}

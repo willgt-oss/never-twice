@@ -1,0 +1,28 @@
+{
+  "description": "NeverTwice: the developer chooses, the AI never does. Denies the AI's Bash path to the developer-only scripts, and its edit tools and shell writes on the reuse record, the data folder and the event log. A prompt hook records that the person typed a person-only command.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/bin/run\" deny-choose",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/bin/run\" issue-nonce",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

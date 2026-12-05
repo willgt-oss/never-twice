@@ -1,0 +1,58 @@
+# Reuse scan for one feature (technical-design, design_depth: full).
+# Path: .willgt/decisions/<feature_id>.reuse.yaml
+# Written before the TRD designs anything to build. Link from TRD ## Reuse.
+# Nothing here installs anything. adopt or wrap = stop and ask the human (see SKILL.md New technology).
+feature_id: <feature_id>
+date: <YYYY-MM-DD>
+by: implementer                      # or product, at intake
+capabilities:
+  - id: <kebab-id>                   # e.g. secret-storage, paas-api-client
+    need: >-                         # what the feature must do, 1-2 sentences, from the PRD/ac.feature
+      <need>
+    ac_ids: [<AC-...>]               # acceptance ids this capability serves
+    found:                           # check in this order: internal, then oss, then service
+      internal:                      # the product's own modules (catalog, repo grep)
+        - name: <module or product>
+          where: <repo path or registry id>
+          fit: full | partial | none
+          gap: <what it does not cover> | none
+      oss:                           # self-hostable open source
+        - name: <project>
+          url: <repo url>
+          license: <SPDX id>         # flag AGPL and source-available as risk
+          license_risk: none | copyleft | source-available | unknown
+          latest_release: <version, YYYY-MM-DD> | unverified
+          activity: active | slow | stale | unverified
+          docker: image | paas-template | no
+          fit: full | partial | none
+          gap: <gap> | none
+      service:                       # hosted. ALSO list here any outside service that an internal module above calls (e.g. the email sender wraps a delivery API): then the row needs an Integration card. On a build row this list is options not taken and is not read as a dependency
+        - name: <service>
+          vendor: <vendor>
+          fit: full | partial | none
+          gap: <gap> | none
+    search_terms: [<term or path searched>]   # what you searched for in found.internal (names, routes, constants), so a reviewer can repeat it; found is only as complete as this search
+    recommendation: reuse-internal | adopt | wrap | build | pending   # pending: the tool is not chosen yet; also declare it under integrations: below
+    integration_card: <integration-id>   # REQUIRED when recommendation is adopt or wrap: the id of the Integration card
+                                     # (integration-card.yaml). Defaults to this row's id when omitted. The scan picks the tool; the card covers living with it.
+    no_outside_service: <reason>     # OPTIONAL escape, only for a reuse-internal or build row that really calls no outside service. A reason of at least 3 words; Review confirms it.
+                                     # Reusing our own code that calls an outside service (email delivery, payment processor, weather API; HTTP API, SDK, hosted tool)
+                                     # is NOT "no outside service": list that service under found.service (or integrations:), set integration_card: <integration-id>, and add the Integration card, as for adopt/wrap.
+    why: >-                          # one short reason; build requires why no option fits
+      <why>
+    product_opportunity: yes | no | unclear   # if we build it, could it become a reusable module?
+integrations: []                   # outside dependencies a tech-need names (provider, service, API) with no capability row above.
+                                   # Each needs an Integration card. Example row: {id: <integration-id>, kind: external-api}
+                                   # This is also how to declare a tool that is not chosen yet (unruled technology): list it here and put its decision id in
+                                   # the card's waits_on. A tool that reads this file line by line needs: ids in kebab-case ([a-z0-9-]), `kind:` on its own
+                                   # line, flow lists (`[a, b]`) on ONE line.
+                                   # kind: external-api | service | builder-module | open-source. Empty list = none declared.
+module_candidates:                 # parts of this feature that could be a Module. Do not replace capabilities[].
+  - id: <kebab-id>                 # stable id for the H2 choice
+    part: <the part>
+    why_reusable: >-               # glossary: reusable technology across Products; not live by itself. A Product is live, has clients, and contains modules.
+      <why this part can be used by more than one Product>
+    covered_by: <existing module or OSS tool> | none
+    recommendation: reuse | adopt | wrap | build
+    confirmation: unconfirmed | module | stays-inside | already-exists
+    confirmation_reason: <required when stays-inside> | none

@@ -1,0 +1,461 @@
+# capabilities.yaml: the plugin's copy of the shared capability list (same ids as the seed it was made from)
+version: 1
+# Purpose: this is the ONE shared list of what a piece of software does for its
+# user (a capability). Every reuse record row and every shelf entry names its
+# capabilities with ids from this list, so that a check can match on capability
+# first, then on the exact need, then on keywords. It is a seed: it starts small
+# and grows by pull request.
+#
+# Rules for ids and entries:
+#   - an id uses lower-case letters, digits and hyphens only, starts with a
+#     letter (kebab-case), for example retry-with-backoff
+#   - an id is stable once published: never renamed, never reused for another
+#     meaning; a retired id stays listed with a note
+#   - add or change entries by pull request, one line of meaning each
+#   - aliases are words a developer might type; they help matching and are not ids
+#   - group is one of: reliability, security, data, web, ai, money, files,
+#     identity, time, messaging, quality
+capabilities:
+  - id: retry-with-backoff
+    name: "Retry with backoff"
+    meaning: "Tries a failed call again, waiting longer each time, up to a limit."
+    aliases: ["retry", "backoff", "exponential backoff", "retry policy"]
+    group: reliability
+  - id: circuit-breaker
+    name: "Circuit breaker"
+    meaning: "Stops calling a failing service for a while so it can recover."
+    aliases: ["breaker", "fail fast"]
+    group: reliability
+  - id: timeout-guard
+    name: "Timeout guard"
+    meaning: "Gives up on a call that takes longer than a set time."
+    aliases: ["timeout", "deadline"]
+    group: reliability
+  - id: idempotent-request
+    name: "Idempotent request"
+    meaning: "Makes sure the same request sent twice has the effect of one."
+    aliases: ["idempotency key", "dedupe request"]
+    group: reliability
+  - id: graceful-shutdown
+    name: "Graceful shutdown"
+    meaning: "Finishes the work in progress before a program stops."
+    aliases: ["drain", "shutdown hook"]
+    group: reliability
+  - id: health-check
+    name: "Health check"
+    meaning: "Reports whether a program is alive and ready to work."
+    aliases: ["healthcheck", "liveness", "readiness"]
+    group: reliability
+  - id: stale-async-result-guard
+    name: "Stale async result guard"
+    meaning: "Ignores the answer of an older request when a newer one has already been sent."
+    aliases: ["stale result guard", "latest wins", "race guard"]
+    group: reliability
+  - id: job-queue
+    name: "Job queue"
+    meaning: "Holds work to be done later and hands it to workers one by one."
+    aliases: ["task queue", "background jobs", "worker queue"]
+    group: reliability
+  - id: scheduled-job
+    name: "Scheduled job"
+    meaning: "Runs a piece of work at set times."
+    aliases: ["cron", "scheduler", "periodic task"]
+    group: reliability
+  - id: backup-and-restore
+    name: "Backup and restore"
+    meaning: "Copies data to a safe place and brings it back when needed."
+    aliases: ["backup", "restore", "snapshot"]
+    group: reliability
+  - id: rollback
+    name: "Rollback"
+    meaning: "Returns a release or change to the previous working state."
+    aliases: ["revert release", "undo deploy"]
+    group: reliability
+  - id: docker-image-cleanup
+    name: "Docker image cleanup"
+    meaning: "Removes old container images and layers to free disk space."
+    aliases: ["prune images", "docker prune", "image gc"]
+    group: reliability
+  - id: log-rotation
+    name: "Log rotation"
+    meaning: "Caps the size and age of log files by replacing old ones."
+    aliases: ["rotate logs", "log retention"]
+    group: reliability
+  - id: rate-limiting
+    name: "Rate limiting"
+    meaning: "Limits how many requests one caller may make in a period."
+    aliases: ["throttle", "throttling", "request limit"]
+    group: security
+  - id: secret-scan
+    name: "Secret scan"
+    meaning: "Looks through files for keys, tokens and passwords that should not be shared."
+    aliases: ["secret scanning", "credential scan", "leak scan"]
+    group: security
+  - id: secret-storage
+    name: "Secret storage"
+    meaning: "Keeps keys and passwords encrypted and gives them only to who may use them."
+    aliases: ["vault", "keystore", "encrypted keys"]
+    group: security
+  - id: input-validation
+    name: "Input validation"
+    meaning: "Checks that data from outside has the expected shape before it is used."
+    aliases: ["validate input", "schema validation", "sanitize"]
+    group: security
+  - id: password-hashing
+    name: "Password hashing"
+    meaning: "Stores passwords only as slow one-way hashes."
+    aliases: ["bcrypt", "argon2", "hash password"]
+    group: security
+  - id: csrf-protection
+    name: "Cross-site request protection"
+    meaning: "Stops a web page from making requests the user did not intend."
+    aliases: ["csrf", "xsrf"]
+    group: security
+  - id: content-security-policy
+    name: "Content security policy"
+    meaning: "Tells the browser which sources of scripts and styles are allowed."
+    aliases: ["csp", "security headers"]
+    group: security
+  - id: audit-log
+    name: "Audit log"
+    meaning: "Keeps an append-only record of who did what and when."
+    aliases: ["audit trail", "activity log"]
+    group: security
+  - id: permission-check
+    name: "Permission check"
+    meaning: "Decides whether a person may do an action on a thing."
+    aliases: ["authorization", "access control", "rbac"]
+    group: security
+  - id: data-redaction
+    name: "Data redaction"
+    meaning: "Removes or masks personal or secret values before they are stored or shown."
+    aliases: ["redact", "mask", "scrub"]
+    group: security
+  - id: dependency-audit
+    name: "Dependency audit"
+    meaning: "Checks the libraries a project uses for known problems and licences."
+    aliases: ["vulnerability scan", "license check"]
+    group: security
+  - id: csv-export
+    name: "CSV export"
+    meaning: "Writes a table of records to a comma-separated file."
+    aliases: ["export csv", "download csv", "spreadsheet export"]
+    group: data
+  - id: csv-import
+    name: "CSV import"
+    meaning: "Reads a comma-separated file into records, reporting bad rows."
+    aliases: ["import csv", "bulk upload"]
+    group: data
+  - id: json-schema-validation
+    name: "JSON schema validation"
+    meaning: "Checks a JSON document against a written schema."
+    aliases: ["validate json", "schema check"]
+    group: data
+  - id: database-migration
+    name: "Database migration"
+    meaning: "Changes a database structure in ordered, repeatable steps."
+    aliases: ["schema migration", "migrate db"]
+    group: data
+  - id: pagination
+    name: "Pagination"
+    meaning: "Returns a long list in pages with a way to ask for the next one."
+    aliases: ["paging", "cursor", "page size"]
+    group: data
+  - id: full-text-search
+    name: "Full text search"
+    meaning: "Finds records by the words they contain, ranked by match."
+    aliases: ["keyword search", "text search", "search index"]
+    group: data
+  - id: caching
+    name: "Caching"
+    meaning: "Keeps the result of slow work for reuse until it is out of date."
+    aliases: ["cache", "memoize", "ttl cache"]
+    group: data
+  - id: deduplication
+    name: "Deduplication"
+    meaning: "Finds and merges records or files that are the same thing."
+    aliases: ["dedupe", "duplicate detection"]
+    group: data
+  - id: data-diff
+    name: "Data diff"
+    meaning: "Shows what changed between two versions of data."
+    aliases: ["diff", "compare versions", "changelog"]
+    group: data
+  - id: soft-delete
+    name: "Soft delete"
+    meaning: "Marks a record as removed without destroying it, so it can be restored."
+    aliases: ["archive", "trash", "undelete"]
+    group: data
+  - id: event-log
+    name: "Event log"
+    meaning: "Records facts as an append-only list of events from which state can be rebuilt."
+    aliases: ["event store", "append-only log", "jsonl log"]
+    group: data
+  - id: http-client
+    name: "HTTP client"
+    meaning: "Sends web requests with sensible defaults for errors and headers."
+    aliases: ["fetch wrapper", "api client", "https request"]
+    group: web
+  - id: webhook-receiver
+    name: "Webhook receiver"
+    meaning: "Accepts calls from other services and checks they are genuine."
+    aliases: ["webhook", "callback endpoint"]
+    group: web
+  - id: webhook-sender
+    name: "Webhook sender"
+    meaning: "Notifies other services of an event with signed, retried calls."
+    aliases: ["send webhook", "outbound webhook"]
+    group: web
+  - id: oauth-sign-in
+    name: "OAuth sign in"
+    meaning: "Lets a person sign in with an account they already have elsewhere."
+    aliases: ["social login", "sign in with", "oauth"]
+    group: web
+  - id: session-cookie
+    name: "Session cookie"
+    meaning: "Keeps a person signed in between page loads, safely."
+    aliases: ["session", "login cookie"]
+    group: web
+  - id: host-routing
+    name: "Host routing"
+    meaning: "Chooses what to show based on the web address that was asked for."
+    aliases: ["multi-domain", "domain routing", "virtual host"]
+    group: web
+  - id: static-site-publish
+    name: "Static site publish"
+    meaning: "Builds a website into plain files and puts them online."
+    aliases: ["deploy static site", "site hosting"]
+    group: web
+  - id: responsive-layout
+    name: "Responsive layout"
+    meaning: "Lets a page adapt to a phone, a tablet and a wide screen."
+    aliases: ["mobile layout", "breakpoints"]
+    group: web
+  - id: accessible-component
+    name: "Accessible component"
+    meaning: "An interface part that works with keyboard and screen reader."
+    aliases: ["a11y", "aria", "keyboard navigation"]
+    group: web
+  - id: i18n-translate
+    name: "Translation of text"
+    meaning: "Shows each piece of text in the person's language."
+    aliases: ["i18n", "localization", "l10n", "translate"]
+    group: web
+  - id: feature-flag
+    name: "Feature flag"
+    meaning: "Turns a feature on or off for some people without a new release."
+    aliases: ["feature toggle", "flags", "kill switch"]
+    group: web
+  - id: form-wizard
+    name: "Form wizard"
+    meaning: "Walks a person through a long task in short steps."
+    aliases: ["multi-step form", "stepper"]
+    group: web
+  - id: llm-call
+    name: "Language model call"
+    meaning: "Sends a prompt to a language model and returns its answer with limits and errors handled."
+    aliases: ["ai call", "chat completion", "prompt call"]
+    group: ai
+  - id: provider-key-handling
+    name: "Provider key handling"
+    meaning: "Lets a person bring their own key for an AI provider and keeps it safe."
+    aliases: ["bring your own key", "own api key"]
+    group: ai
+  - id: spend-cap
+    name: "Spend cap"
+    meaning: "Stops paid usage when a set amount is reached."
+    aliases: ["budget limit", "usage cap", "quota"]
+    group: ai
+  - id: prompt-template
+    name: "Prompt template"
+    meaning: "A reusable prompt with named places for the changing parts."
+    aliases: ["prompt library", "prompt variables"]
+    group: ai
+  - id: structured-extraction
+    name: "Structured extraction"
+    meaning: "Pulls named fields out of free text into a fixed shape."
+    aliases: ["extract fields", "entity extraction", "parse text"]
+    group: ai
+  - id: embedding-search
+    name: "Meaning search"
+    meaning: "Finds things by what they mean using vector representations of text."
+    aliases: ["semantic search", "vector search", "embeddings"]
+    group: ai
+  - id: speech-to-text
+    name: "Speech to text"
+    meaning: "Turns spoken audio into written text."
+    aliases: ["transcription", "voice input", "dictation"]
+    group: ai
+  - id: text-to-speech
+    name: "Text to speech"
+    meaning: "Turns written text into spoken audio."
+    aliases: ["voice output", "read aloud"]
+    group: ai
+  - id: ai-answer-evaluation
+    name: "AI answer evaluation"
+    meaning: "Scores model answers against a written check to see if they are good."
+    aliases: ["model check", "llm judge", "prompt test"]
+    group: ai
+  - id: checkout
+    name: "Checkout"
+    meaning: "Takes a person from a basket to a completed payment."
+    aliases: ["payment page", "buy flow"]
+    group: money
+  - id: subscription-billing
+    name: "Subscription billing"
+    meaning: "Charges a recurring amount and handles renewals and cancellations."
+    aliases: ["recurring payments", "plans"]
+    group: money
+  - id: invoice-generation
+    name: "Invoice generation"
+    meaning: "Produces a numbered document asking for payment."
+    aliases: ["invoice", "bill"]
+    group: money
+  - id: refund
+    name: "Refund"
+    meaning: "Returns money for an earlier payment, with a record."
+    aliases: ["reverse payment", "credit back"]
+    group: money
+  - id: revenue-split
+    name: "Revenue split"
+    meaning: "Shares each payment between several parties by written rules."
+    aliases: ["payout split", "commission", "share"]
+    group: money
+  - id: tax-calculation
+    name: "Tax calculation"
+    meaning: "Works out the tax on a sale by place and kind of goods."
+    aliases: ["sales tax", "vat"]
+    group: money
+  - id: price-display
+    name: "Price display"
+    meaning: "Shows an amount with the right currency and rounding."
+    aliases: ["currency format", "money format"]
+    group: money
+  - id: file-upload
+    name: "File upload"
+    meaning: "Accepts a file from a person with limits on size and kind."
+    aliases: ["upload", "attachment"]
+    group: files
+  - id: file-storage
+    name: "File storage"
+    meaning: "Keeps files safely and returns them on request."
+    aliases: ["object storage", "blob store", "s3"]
+    group: files
+  - id: image-resize
+    name: "Image resize"
+    meaning: "Makes smaller copies of a picture for different uses."
+    aliases: ["thumbnail", "image optimize"]
+    group: files
+  - id: pdf-generation
+    name: "PDF generation"
+    meaning: "Makes a PDF document from data or a page."
+    aliases: ["export pdf", "render pdf"]
+    group: files
+  - id: archive-pack
+    name: "Archive pack"
+    meaning: "Bundles several files into one zip or tar file and unpacks them."
+    aliases: ["zip", "tar", "compress"]
+    group: files
+  - id: module-export
+    name: "Module export"
+    meaning: "Copies a chosen part of a project into a clean folder that can be shared."
+    aliases: ["export module", "extract package", "allow-list export"]
+    group: files
+  - id: public-export
+    name: "Public export"
+    meaning: "Prepares a project part for a public place after checking nothing private is in it."
+    aliases: ["publish scan", "open source export", "release export"]
+    group: files
+  - id: file-watch
+    name: "File watch"
+    meaning: "Notices when files change and reacts."
+    aliases: ["watcher", "hot reload", "fs watch"]
+    group: files
+  - id: sign-up-sign-in
+    name: "Sign up and sign in"
+    meaning: "Creates accounts and lets people prove who they are."
+    aliases: ["login", "registration", "auth"]
+    group: identity
+  - id: role-switch
+    name: "Role switch"
+    meaning: "Lets one person act in different roles and see only what each role allows."
+    aliases: ["active role", "switch role"]
+    group: identity
+  - id: team-invite
+    name: "Team invite"
+    meaning: "Invites people to a group by link or email and records their answer."
+    aliases: ["invite member", "join team"]
+    group: identity
+  - id: multi-tenant-isolation
+    name: "Tenant isolation"
+    meaning: "Keeps each customer's data apart from every other customer's."
+    aliases: ["tenancy", "tenant scope"]
+    group: identity
+  - id: date-time-handling
+    name: "Date and time handling"
+    meaning: "Parses, stores and shows moments and time zones without mistakes."
+    aliases: ["timezone", "utc", "dates"]
+    group: time
+  - id: reminder
+    name: "Reminder"
+    meaning: "Tells a person at a chosen time that something is due."
+    aliases: ["alarm", "nudge", "due date"]
+    group: time
+  - id: recurring-schedule
+    name: "Recurring schedule"
+    meaning: "Repeats an event by a rule such as every week."
+    aliases: ["repeat rule", "rrule", "cadence"]
+    group: time
+  - id: email-send
+    name: "Email send"
+    meaning: "Sends an email and records whether it was delivered."
+    aliases: ["send mail", "smtp", "transactional email"]
+    group: messaging
+  - id: push-notification
+    name: "Push notification"
+    meaning: "Sends a short message to a person's device."
+    aliases: ["notification", "mobile push"]
+    group: messaging
+  - id: in-app-message
+    name: "In-app message"
+    meaning: "Shows a short message inside the product to a person."
+    aliases: ["banner", "toast", "inbox"]
+    group: messaging
+  - id: digest-summary
+    name: "Digest summary"
+    meaning: "Collects many small events into one periodic message."
+    aliases: ["daily digest", "roundup"]
+    group: messaging
+  - id: unit-test-fixture
+    name: "Unit test fixture"
+    meaning: "Prepares known data and fakes so a test gives the same result each time."
+    aliases: ["test fake", "mock", "fixtures"]
+    group: quality
+  - id: acceptance-check
+    name: "Acceptance check"
+    meaning: "A written test that proves a requirement is met."
+    aliases: ["acceptance test", "given when then", "bdd"]
+    group: quality
+  - id: lint-rule
+    name: "Lint rule"
+    meaning: "An automatic check that flags a pattern in code or text."
+    aliases: ["linter", "static check"]
+    group: quality
+  - id: reuse-check
+    name: "Reuse check"
+    meaning: "Looks for something that already does the job before it is built again."
+    aliases: ["find existing", "search before build"]
+    group: quality
+  - id: savings-estimate
+    name: "Savings estimate"
+    meaning: "Shows, labelled as an estimate, the time or cost not spent by reusing."
+    aliases: ["receipt", "time saved"]
+    group: quality
+  - id: metrics-counter
+    name: "Metrics counter"
+    meaning: "Counts events over time so they can be shown or alerted on."
+    aliases: ["counter", "telemetry", "statistics"]
+    group: quality
+
+# An id that clashes with another spec's id shape is noted in the open items of
+# that spec.

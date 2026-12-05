@@ -1,0 +1,11 @@
+# Local event log: the API (import from `lib/events/index.js`)
+
+One file, `events.jsonl`, in the data folder (`~/.never-twice`; a `CLAUDE_PLUGIN_DATA` that is not under `~/.claude/plugins/data/` is honoured). One writer. Never rewritten; at 5 MB it is closed as `events-<n>.jsonl`.
+
+- `writeEvent(kind, payload, { dataDir, now, actorType, idempotencyKey })` returns `{ ok, written, duplicate, refused, reason, errors, event }`. It NEVER throws: a refused line (unknown kind, wrong envelope or payload) gives `refused: true`; an unwritable folder gives `ok: false, reason: 'write-failed'`. The caller ignores a failure and goes on. `now` is ms or a Date (default now); `actorType` is `human` (default) or `tool`; pass the same `idempotencyKey` for the same action (for example `<featureId>:<kind>`) and a repeat writes nothing (`duplicate: true`, `ok: true`). Without a key each call writes a line.
+- `readEvents(dataDir)` returns every valid event, rotated files first, in file order. Bad lines are skipped.
+- `deriveCounters(events)` returns `{ n1: {finds, runs}, n2: {reused, finds}, n3: {firstRunDay, returnedWithinWeek}, n4: {publishes} }`. `countersFromEvents(events)` returns the cache shape. `loadCounters(dataDir)` (lib/counters/counters.js) rebuilds `counters.json` from the log when a log exists.
+- `buildReceiptFromEvents(events)` (lib/receipt/receipt.js, also from the index) returns the receipt of the last `reuse_check.feature_ended` event with outcome reuse or adapt, or null. Render it with `renderReceipt`, share it with `shareText`. `loadLastReceipt(dataDir)` reads it from the log first and rebuilds `last-receipt.json`.
+- `needKey(need)` is the 16-hex key the payloads carry as `need_key` (never the need itself). `receiptEventPayload(needKey, receipt)` makes the `reuse_check.feature_ended` payload from `buildReceipt(...)`.
+- Payloads (exactly these keys, nothing else): see `event.schema.json` and `../../schemas/<kind>.schema.json`.
+- Calls: check -> `reuse_check.completed`; choice -> `reuse_check.choice_recorded` (+ `module.reused` for reuse or adapt); end -> `reuse_check.feature_ended`; refresh -> `shelf.refreshed`; get -> `module.fetched`; prepare -> `module.publish_prepared`.

@@ -1,0 +1,7 @@
+{
+  "label": "Example price list. Not a quote; replace it with the price of your own AI.",
+  "asOf": "2026-11-28",
+  "models": [
+    { "name": "example-model", "usdPerMillionOutputTokens": 10 }
+  ]
+}

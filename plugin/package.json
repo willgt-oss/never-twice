@@ -1,0 +1,11 @@
+{
+  "name": "never-twice-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local reuse check: search your own past work before you build it again.",
+  "type": "module",
+  "engines": { "node": ">=14.17" },
+  "scripts": {
+    "test": "node --test"
+  }
+}

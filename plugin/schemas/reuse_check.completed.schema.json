@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "never-twice/reuse_check.completed.schema.json",
+  "title": "reuse_check.completed",
+  "type": "object",
+  "required": [
+    "id",
+    "kind",
+    "family",
+    "actor_type",
+    "actor_id",
+    "occurred_at",
+    "source",
+    "idempotency_key",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "kind": {
+      "const": "reuse_check.completed"
+    },
+    "family": {
+      "const": "local"
+    },
+    "actor_type": {
+      "enum": [
+        "human",
+        "tool"
+      ]
+    },
+    "actor_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "occurred_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "source": {
+      "const": "never-twice"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "need_key",
+        "hit_count",
+        "top_tier",
+        "shelf_age_days",
+        "capability_ids"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "need_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$",
+          "description": "first 16 hex of sha256 of the normalised need; never the need"
+        },
+        "hit_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "top_tier": {
+          "enum": [
+            "capability",
+            "exact",
+            "keyword",
+            "none"
+          ]
+        },
+        "shelf_age_days": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "capability_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          }
+        }
+      }
+    }
+  }
+}

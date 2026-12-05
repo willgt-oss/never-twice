@@ -1,0 +1,41 @@
+#!/bin/sh
+# NeverTwice launcher (POSIX sh). Every slash command, the hook and the skill start a script through this file, so a
+# missing or old Node gives one clear message instead of "command not found".
+#   usage: sh run <check|choose|end|share|optin|refresh|prepare|get|setup|override|receipt|deny-choose> [arguments...]
+# Uses only shell built-ins before Node is found (no external command is needed to print the message).
+
+MSG='NeverTwice needs Node 14.17 or newer: install it from nodejs.org'
+
+# The hooks must fail CLOSED: deny-choose exits 2 (blocks the tool call; exit 1 would allow it). The prompt hook issues nothing and exits 0.
+case "$1" in
+  deny-choose) FAIL=2; MSG_OUT=stderr ;;
+  issue-nonce) FAIL=0; MSG_OUT=none ;;
+  *) FAIL=1; MSG_OUT=stdout ;;
+esac
+say() { case "$MSG_OUT" in stdout) echo "$MSG" ;; stderr) echo "$MSG" >&2 ;; esac; }
+
+if ! command -v node >/dev/null 2>&1; then
+  say
+  exit $FAIL
+fi
+if ! node -e 'var v=process.versions.node.split(".").map(Number);process.exit(v[0]>14||(v[0]===14&&v[1]>=17)?0:1)' >/dev/null 2>&1; then
+  say
+  exit $FAIL
+fi
+
+dir=${0%/*}
+[ "$dir" = "$0" ] && dir=.
+
+name=$1
+[ $# -gt 0 ] && shift
+case "$name" in
+  check | choose | end | share | optin | refresh | prepare | get | setup | override | receipt) script="$dir/$name.js" ;;
+  deny-choose) script="$dir/../hooks/deny-choose.js" ;;
+  issue-nonce) script="$dir/../hooks/issue-nonce.js" ;;
+  *)
+    echo 'Usage: run <check|choose|end|share|optin|refresh|prepare|get|setup|override|receipt|deny-choose|issue-nonce> [arguments...]'
+    exit 2
+    ;;
+esac
+
+exec node "$script" "$@"

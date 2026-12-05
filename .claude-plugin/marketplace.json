@@ -1,0 +1,14 @@
+{
+  "name": "never-twice",
+  "owner": {
+    "name": "WillGT"
+  },
+  "description": "NeverTwice: check your own past work before you build something again. Free and local.",
+  "plugins": [
+    {
+      "name": "never-twice",
+      "source": "./plugin",
+      "description": "Check your own past work before you build something again. A free, local reuse check for your AI session."
+    }
+  ]
+}

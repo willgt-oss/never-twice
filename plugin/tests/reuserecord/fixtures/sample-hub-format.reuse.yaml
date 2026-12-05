@@ -1,0 +1,68 @@
+epic_id: example-feature
+date: 2026-01-15
+by: implementer
+capabilities:
+  - id: whole-need
+    need: >-
+      A small task list per project, with notes, a done flag and a person-only approval step.
+      Question: does one existing tool (your own, open source, or a service) already cover the
+      whole need?
+    ac_ids: [AC-EX-001, AC-EX-002, AC-EX-003]
+    found:
+      internal:
+        - name: task-list (the example task-list module, two files and their tests)
+          where: src/tasks/
+          fit: partial
+          gap: >-
+            Already built and tested. The gap is scope: it has no approval step.
+      oss:
+        - name: Example Tool
+          url: https://example.org/example-tool
+          license: GPL-3.0
+          license_risk: copyleft
+          latest_release: unverified (repository active)
+          activity: active
+          docker: image
+          stack_fit: a separate application with no library for this stack
+          fit: none
+          effort: >-
+            L, has no person-only approval step
+      service: []
+      standard:
+        - name: Example Template Format
+          status: Community template, not a formal standard
+          url: https://example.org/template-format
+    search_terms: [task list, notes, approval]
+    recommendation: reuse-internal
+    choice: task-list (already-built module)
+    why: >-
+      The capability is already implemented and tested. Replacing working code with a generic
+      tool would be new work, not reuse.
+    product_opportunity: >-
+      yes, the list plus approval pattern is generic and could become a shared module.
+    tech_need_ref: none
+    sources:
+      - notes/task-list-requirements.md
+      - https://example.org/example-tool
+    verified: "2026-01-15: read the requirements note and confirmed the task-list module and
+      its tests already exist in the tree."
+
+  - id: approval-step
+    need: >-
+      An approval step for a task: a person approves it, and a new note after approval reopens it
+      for review.
+    ac_ids: [AC-EX-005, AC-EX-006]
+    found:
+      internal:
+        - name: TaskService
+          where: src/tasks/TaskService.js
+          fit: full
+          gap: none
+      oss: []
+      service: []
+    search_terms: [approval step]
+    recommendation: reuse-internal
+    why: >-
+      Built and tested already.
+    product_opportunity: no
+integrations: []
