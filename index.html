@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-W60B9ilYYqdeEQdyWTSiyBEP4sj3zoCEND2LCCww9qw='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>NeverTwice: check if it already exists</title>
+<meta name="description" content="NeverTwice is a free Claude Code plugin. At the start of a feature it checks your own past work and a free shelf of spec packages, and you choose: reuse, adapt or build new.">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f1ec; --fg: #2b2a27; --muted: #55504a; --card: #fbfaf7; --line: #d9d3c8;
+  --sage: #7d9a8a; --sage-soft: #dfe8e2; --clay-soft: #f3e3d8; --mist-soft: #e1e8ee;
+  --link: #2f5d4a; --btn-bg: #2b2a27; --btn-fg: #fbfaf7; --focus: #8c3a25;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1b1a; --fg: #e9e6df; --muted: #d2cec4; --card: #242624; --line: #4a4f4a;
+    --sage: #9bb8a8; --sage-soft: #2a3530; --clay-soft: #3a2d25; --mist-soft: #283038;
+    --link: #a9cdb9; --btn-bg: #e9e6df; --btn-fg: #1a1b1a; --focus: #fbcfc2;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1a1b1a; --fg: #e9e6df; --muted: #d2cec4; --card: #242624; --line: #4a4f4a;
+  --sage: #9bb8a8; --sage-soft: #2a3530; --clay-soft: #3a2d25; --mist-soft: #283038;
+  --link: #a9cdb9; --btn-bg: #e9e6df; --btn-fg: #1a1b1a; --focus: #fbcfc2;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 1rem/1.6 var(--sans); }
+.wrap { max-width: 46rem; margin: 0 auto; padding: 0 16px; }
+a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible, code:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.skip { position: absolute; left: -999px; top: 0; background: var(--card); padding: 8px 12px; z-index: 5; }
+.skip:focus { left: 8px; top: 8px; }
+header.top { border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; padding-top: 14px; padding-bottom: 14px; }
+.wm { font: 600 1.125rem var(--sans); color: var(--fg); text-decoration: none; }
+nav ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; padding: 0; font-size: .9375rem; }
+nav a { display: inline-block; padding: 6px 0; min-height: 24px; }
+h1 { font: 400 clamp(2rem, 7vw, 3.1rem)/1.1 var(--serif); margin: 40px 0 16px; letter-spacing: -.01em; }
+h2 { font: 400 1.75rem/1.2 var(--serif); margin: 0 0 12px; }
+h3 { font: 600 1rem var(--sans); margin: 0 0 4px; }
+p { margin: 0 0 12px; }
+.kick { font-size: .875rem; color: var(--muted); margin-bottom: 8px; }
+.lead { font-size: 1.125rem; max-width: 38rem; }
+section { padding: 36px 0 4px; }
+.muted { color: var(--muted); }
+.small { font-size: .875rem; }
+code, .cmd, pre { font-family: var(--mono); font-size: .875rem; font-variant-ligatures: none; }
+code { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
+.copyrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin: 8px 0; }
+.cmd { flex: 1 1 16rem; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.btn { font: 600 .9375rem var(--sans); background: var(--btn-bg); color: var(--btn-fg); border: 0; border-radius: 10px; padding: 10px 18px; min-height: 44px; cursor: pointer; }
+.status { min-height: 1.4em; font-size: .875rem; color: var(--muted); }
+.fig { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin: 16px 0; }
+.fig svg { display: block; width: 100%; max-width: 26rem; height: auto; margin: 0 auto; }
+.fig figcaption { font-size: .875rem; color: var(--muted); text-align: center; margin-top: 8px; }
+.box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+.box.you { fill: var(--sage-soft); stroke: var(--sage); stroke-width: 2; }
+.box.own { fill: var(--mist-soft); }
+.box.shelf { fill: var(--clay-soft); }
+.ln { stroke: var(--muted); stroke-width: 1.8; fill: none; }
+.arrow { fill: var(--muted); }
+.t { fill: var(--fg); font: 600 15px var(--sans); text-anchor: middle; }
+.s { fill: var(--muted); font: 13px var(--sans); text-anchor: middle; }
+ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; }
+ol.steps li { counter-increment: s; position: relative; padding: 0 0 14px 44px; }
+ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--sage-soft); border: 1px solid var(--sage); display: grid; place-items: center; font-weight: 600; font-size: .9rem; }
+ol.steps pre { margin: 6px 0 0; }
+pre { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: .875rem/1.5 var(--mono); font-variant-ligatures: none; white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; }
+td:first-child, th:first-child { width: 9.5rem; }
+td:first-child code { white-space: nowrap; }
+ul.plain { padding-left: 1.2rem; margin: 0 0 12px; }
+ul.plain li { margin-bottom: 6px; }
+footer { margin-top: 48px; border-top: 1px solid var(--line); padding: 20px 0 40px; }
+footer .wm { margin-right: 8px; }
+@media (max-width: 520px) {
+  thead { position: absolute; left: -999px; }
+  table, tbody, tr, td { display: block; width: 100%; }
+  tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  td { border: 0; padding: 2px 0; }
+  td:first-child { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+  <div class="wrap">
+    <a class="wm" href="#top">NeverTwice</a>
+    <nav aria-label="On this page">
+      <ul>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#path">Five minutes</a></li>
+        <li><a href="#commands">Commands</a></li>
+        <li><a href="#privacy">Your machine</a></li>
+        <li><a href="#limits">Limits</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <section id="top" aria-labelledby="promise">
+    <p class="kick">Free, open source, a plugin for Claude Code</p>
+    <h1 id="promise">Before your AI builds it, check if it already exists.</h1>
+    <p class="lead">At the start of every feature, NeverTwice checks your own past work and a free shelf, and shows you what already exists. You choose; your AI never chooses for you.</p>
+  </section>
+
+  <section id="what" aria-labelledby="what-h">
+    <h2 id="what-h">What it is</h2>
+    <p>NeverTwice is a free plugin for Claude Code. When you start a new feature, it checks your own past work and a free shelf of spec packages, shows you what exists, and you choose to <strong>reuse</strong> it, <strong>adapt</strong> it or <strong>build new</strong>. Only you can type the choice. Everything runs on your machine, with your own AI.</p>
+    <figure class="fig">
+      <svg viewBox="0 0 360 400" role="img" aria-labelledby="dg-t dg-d">
+        <title id="dg-t">How NeverTwice works</title>
+        <desc id="dg-d">Your need goes to a check of two places: your own work and the free shelf. The check shows what exists. Then you choose one of three: reuse, adapt or build new.</desc>
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" class="arrow"/></marker></defs>
+        <rect class="box" x="70" y="8" width="220" height="48" rx="10"/>
+        <text class="t" x="180" y="38">Your need</text>
+        <path class="ln" d="M180 56 V76 M90 76 H270"/>
+        <path class="ln" d="M90 76 V98" marker-end="url(#ah)"/>
+        <path class="ln" d="M270 76 V98" marker-end="url(#ah)"/>
+        <rect class="box own" x="10" y="100" width="160" height="66" rx="10"/>
+        <text class="t" x="90" y="128">Your own work</text>
+        <text class="s" x="90" y="148">folders you set up</text>
+        <rect class="box shelf" x="190" y="100" width="160" height="66" rx="10"/>
+        <text class="t" x="270" y="128">The free shelf</text>
+        <text class="s" x="270" y="148">spec packages</text>
+        <path class="ln" d="M90 166 V186 H270 V166"/>
+        <path class="ln" d="M180 186 V206" marker-end="url(#ah)"/>
+        <rect class="box you" x="50" y="208" width="260" height="58" rx="10"/>
+        <text class="t" x="180" y="233">You choose</text>
+        <text class="s" x="180" y="253">only you type it</text>
+        <path class="ln" d="M180 266 V288 M60 288 H300"/>
+        <path class="ln" d="M60 288 V318" marker-end="url(#ah)"/>
+        <path class="ln" d="M180 288 V318" marker-end="url(#ah)"/>
+        <path class="ln" d="M300 288 V318" marker-end="url(#ah)"/>
+        <rect class="box" x="8" y="320" width="104" height="48" rx="10"/>
+        <text class="t" x="60" y="350">Reuse</text>
+        <rect class="box" x="128" y="320" width="104" height="48" rx="10"/>
+        <text class="t" x="180" y="350">Adapt</text>
+        <rect class="box" x="248" y="320" width="104" height="48" rx="10"/>
+        <text class="t" x="300" y="350">Build new</text>
+      </svg>
+      <figcaption>Your need, the two places it is checked, then your choice.</figcaption>
+    </figure>
+  </section>
+
+  <section id="install" aria-labelledby="install-h">
+    <h2 id="install-h">Install</h2>
+    <p>You need Claude Code and Node 14.17 or newer. In Claude Code, type:</p>
+    <div class="copyrow">
+      <code class="cmd" id="one" tabindex="0">/plugin install never-twice --marketplace willgt-oss/never-twice</code>
+      <button type="button" class="btn" data-copy="one" hidden>Copy</button>
+    </div>
+    <p class="small muted">If that one-line form does not work on your Claude Code, use two steps:</p>
+    <div class="copyrow">
+      <code class="cmd" id="two" tabindex="0">/plugin marketplace add willgt-oss/never-twice
+/plugin install never-twice@never-twice</code>
+      <button type="button" class="btn" data-copy="two" hidden>Copy</button>
+    </div>
+    <p class="status" id="copy-status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="path" aria-labelledby="path-h">
+    <h2 id="path-h">Your first five minutes</h2>
+    <ol class="steps">
+      <li><h3>Set up (you type it)</h3><p>Choose the folder NeverTwice reads. It shows what it will read first.</p><pre>/never-twice:setup</pre></li>
+      <li><h3>Refresh the free shelf (optional, you type it)</h3><p>Fetches the shelf index, the only step besides <code>get</code> that uses the network.</p><pre>/never-twice:refresh</pre></li>
+      <li><h3>Start a feature, and your AI runs the check</h3><p>Tell your AI what you want and ask it to follow the NeverTwice skill. It shows what exists in your own work and on the shelf. It builds nothing yet.</p><pre>I am starting a new feature: retry failed API calls with exponential backoff. Follow the NeverTwice skill.</pre></li>
+      <li><h3>You choose</h3><p>Only you can type this; your AI cannot.</p><pre>/never-twice:choose reuse 1
+/never-twice:choose adapt 1
+/never-twice:choose build</pre></li>
+      <li><h3>Finish: the record and a receipt</h3><p>Build the feature, then tell your AI it is done. NeverTwice closes the reuse record and prints a receipt. The receipt is an estimate, labelled as one.</p></li>
+    </ol>
+  </section>
+
+  <section id="commands" aria-labelledby="commands-h">
+    <h2 id="commands-h">The nine commands</h2>
+    <p class="small muted">Eight of the nine are blocked for your AI (setup, refresh, choose, get, prepare, override, share, optin). <code>/never-twice:receipt</code> only shows the last receipt.</p>
+    <table>
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>/never-twice:setup</code></td><td>Choose the folder that is read for your past work; shows what it will read.</td></tr>
+        <tr><td><code>/never-twice:refresh</code></td><td>Refresh the local copy of the free shelf (uses the network).</td></tr>
+        <tr><td><code>/never-twice:choose</code></td><td>Record your choice for the last check: reuse, adapt or build.</td></tr>
+        <tr><td><code>/never-twice:get</code></td><td>Fetch one package from the free shelf into your project (uses the network).</td></tr>
+        <tr><td><code>/never-twice:prepare</code></td><td>Check a spec package for the shelf and show the result; it publishes nothing.</td></tr>
+        <tr><td><code>/never-twice:override</code></td><td>Let a feature go ahead without the check; the reason is written into the record.</td></tr>
+        <tr><td><code>/never-twice:receipt</code></td><td>Show the last receipt.</td></tr>
+        <tr><td><code>/never-twice:share</code></td><td>Print a text about the last receipt that you can copy; nothing is sent.</td></tr>
+        <tr><td><code>/never-twice:optin</code></td><td>Turn the two kinds of sharing on or off (off by default); shows the exact text first.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="privacy" aria-labelledby="privacy-h">
+    <h2 id="privacy-h">What stays on your machine</h2>
+    <ul class="plain">
+      <li>It runs on your machine: plain Node, no model call.</li>
+      <li>It reads the folders you set up and the reuse records in your project (and, only for <code>/never-twice:prepare</code>, the folder you name).</li>
+      <li>It stores its config, the shelf copy, events and receipts under <code>~/.never-twice</code>, and the reuse record under <code>.willgt/decisions</code> in your project.</li>
+      <li>The only network use is <code>/never-twice:refresh</code> (the shelf index) and <code>/never-twice:get</code> (one package), and only when you type them.</li>
+      <li>No analytics and no account. Sharing is off by default, and nothing is sent in this version.</li>
+    </ul>
+  </section>
+
+  <section id="limits" aria-labelledby="limits-h">
+    <h2 id="limits-h">Honest limits</h2>
+    <ul class="plain">
+      <li>Search is by words, not meaning. Give your AI two to four key nouns.</li>
+      <li>The guard is a text check, not a guarantee: a program your AI writes and runs can get past it.</li>
+      <li>The receipt is an estimate, not a measurement.</li>
+      <li>The free shelf is small: one package so far.</li>
+      <li>It works with Claude Code only.</li>
+      <li>It needs Node 14.17 or newer.</li>
+      <li>Tested on macOS, not on Windows or Linux.</li>
+    </ul>
+  </section>
+
+  <section id="licence" aria-labelledby="licence-h">
+    <h2 id="licence-h">Licence</h2>
+    <p>Apache-2.0. Contributions use the Developer Certificate of Origin (DCO) sign-off; there is no CLA. Read the source before you trust it: <a href="https://github.com/willgt-oss/never-twice">https://github.com/willgt-oss/never-twice</a></p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span class="wm">NeverTwice</span> by WillGT</p>
+    <p class="small muted"><a href="https://github.com/willgt-oss/never-twice">GitHub repository</a> · This page sets no cookies, runs no analytics and loads nothing from other sites.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var status = document.getElementById('copy-status');
+  function say(m) { if (status) status.textContent = m; }
+  function select(el) {
+    var r = document.createRange(); r.selectNodeContents(el);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  var btns = document.querySelectorAll('button[data-copy]');
+  for (var i = 0; i < btns.length; i++) {
+    (function (b) {
+      b.hidden = false;
+      b.addEventListener('click', function () {
+        var el = document.getElementById(b.getAttribute('data-copy'));
+        var text = el.textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { say('Copied.'); }, function () { select(el); say('Selected: press Ctrl+C or Cmd+C.'); });
+        } else { select(el); say('Selected: press Ctrl+C or Cmd+C.'); }
+      });
+    })(btns[i]);
+  }
+})();
+</script>
+</body>
+</html>
