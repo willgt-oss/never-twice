@@ -3,6 +3,7 @@
 // project folder; the record holds no choice. Choosing what is read is the person's own command (setup), not this one.
 
 import { loadConfig } from './check.js';
+import { pickEnv } from '../util/env.js';
 import { startFeature, setupHelp } from '../contract/feature.js';
 import { defaultDataDir } from '../contract/env.js';
 
@@ -15,7 +16,7 @@ export const USAGE = 'Usage: check.js "<one-line need>" [--feature-id <id>] [--c
  * @param {{ env?: object, cwd?: string, now?: number }} [ctx]
  * @returns {{ code: number, out: string }}
  */
-export function main(argv, { env = process.env, cwd = process.cwd(), now = Date.now() } = {}) {
+export function main(argv, { env = pickEnv(), cwd = process.cwd(), now = Date.now() } = {}) {
   const dataDir = defaultDataDir(env);
   if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h') return { code: argv.length === 0 ? 2 : 0, out: USAGE };
 

@@ -1,11 +1,11 @@
 // The capability tier of the check (matched first, before exact and keyword). No model call, no network.
 //   shelf entries: an entry that carries a matched capability id is a capability hit.
-//   earlier reuse records of the project (`.willgt/decisions/*.reuse.yaml`): a record whose rows carry a matched id is one too.
+//   earlier reuse records of the project (`.never-twice/decisions/*.reuse.yaml`, and an older `.willgt/decisions/`): a record whose rows carry a matched id is one too.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseReuseRecord } from '../search/features.js';
-import { DECISIONS_DIR, RECORD_SUFFIX } from '../reuserecord/writer.js';
+import { listRecordFiles } from '../reuserecord/folders.js';
 
 export const MAX_RECORDS = 200;
 export const MAX_RECORD_BYTES = 2 * 1024 * 1024;
@@ -42,16 +42,10 @@ export function strength(entryIds, matches) {
  */
 export function recordsByCapability(projectDir, matches, { skipFeatureId } = {}) {
   if (!projectDir || matches.length === 0) return [];
-  const dir = path.join(projectDir, DECISIONS_DIR);
-  let names;
-  try {
-    names = fs.readdirSync(dir).filter((n) => n.endsWith(RECORD_SUFFIX)).sort().slice(0, MAX_RECORDS);
-  } catch {
-    return [];
-  }
+  // both folders are read (.never-twice/decisions, and .willgt/decisions until it is moved); a feature id in both counts once, the new one
+  const files = listRecordFiles(projectDir).slice(0, MAX_RECORDS);
   const out = [];
-  for (const n of names) {
-    const file = path.join(dir, n);
+  for (const { file } of files) {
     try {
       if (fs.statSync(file).size > MAX_RECORD_BYTES) continue;
       const text = fs.readFileSync(file, 'utf8');

@@ -4,7 +4,7 @@
 // nothing (anything printed would reach the AI's context) and never blocks the prompt. On an old or missing Node it issues no
 // proof, so the person-only commands refuse. Reads the hook input from stdin: the field `prompt`.
 const nodeVer = process.versions.node.split('.').map(Number);
-if (nodeVer[0] < 14 || (nodeVer[0] === 14 && nodeVer[1] < 17)) process.exit(0);
+if (nodeVer[0] < 22) process.exit(0);
 const fs = await import('node:fs');
 let prompt = '';
 try {
@@ -30,7 +30,7 @@ try {
 } catch {
   process.exit(0);
 }
-const { commandFromPrompt, issueNonce } = await import('../../../lib/contract/index.js');
+const { commandFromPrompt, issueNonce, pickEnv } = await import('../../../lib/contract/index.js');
 const cmd = commandFromPrompt(prompt);
-if (cmd) issueNonce(cmd, { dataDir: null, now: Date.now(), shared: true, env: process.env });
+if (cmd) issueNonce(cmd, { dataDir: null, now: Date.now(), shared: true, env: pickEnv() });
 process.exit(0);

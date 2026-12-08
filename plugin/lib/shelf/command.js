@@ -7,6 +7,7 @@
 //     without one: the remembered address if there is one, else the default shelf address (defaults.js; never remembered).
 
 import fs from 'node:fs';
+import { pickEnv } from '../util/env.js';
 import path from 'node:path';
 import { defaultDataDir } from '../contract/env.js';
 import { refreshShelf } from './refresh.js';
@@ -57,7 +58,7 @@ function ageLine(dataDir, now) {
  * @param {{ env?: object, cwd?: string, now?: number, fetch?: Function }} [ctx]
  * @returns {Promise<{ code: number, out: string }>}
  */
-export async function main(argv, { env = process.env, cwd = process.cwd(), now = Date.now(), fetch } = {}) {
+export async function main(argv, { env = pickEnv(), cwd = process.cwd(), now = Date.now(), fetch } = {}) {
   if (argv[0] !== '--from-command') return { code: 3, out: REFUSAL };
   const rest = argv.slice(1);
   if (rest.length > 1) return { code: 2, out: `${USAGE}\nToo many words.` };

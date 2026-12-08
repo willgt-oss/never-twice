@@ -1,7 +1,7 @@
 // Feature records: what the developer decided before, read from the reuse-record files of past features.
 //
 // Two shapes are read, both with a tiny linear line reader (no regex over input, bounded work):
-//   1. the reuse record `*.reuse.yaml` (for example `.willgt/decisions/<feature_id>.reuse.yaml`):
+//   1. the reuse record `*.reuse.yaml` (for example `.never-twice/decisions/<feature_id>.reuse.yaml`; an older `.willgt/decisions/` is read too):
 //        feature_id, date, by, capabilities: [ { id, need, found: { internal|oss|service: [ { name } ] }, recommendation, ... } ]
 //   2. for tolerance, the flat `reuse-scan.yaml` rows written by /never-twice:choose (capability, candidate, decision).
 // Anything unreadable is skipped and reported; nothing is guessed.

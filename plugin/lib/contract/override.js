@@ -3,6 +3,7 @@
 // the slash command is person-only (--from-command) and the hook blocks the shell path.
 
 import fs from 'node:fs';
+import { pickEnv } from '../util/env.js';
 import path from 'node:path';
 import { recordPath } from '../reuserecord/writer.js';
 import { oneLine, scalar } from '../reuserecord/yaml.js';
@@ -61,7 +62,7 @@ export function applyOverride({ projectDir, dataDir, reason, now = Date.now() })
  * @param {{ env?: object, cwd?: string, now?: number }} [ctx]
  * @returns {{ code: number, out: string }}
  */
-export function overrideCommand(argv, { env = process.env, cwd = process.cwd(), now = Date.now() } = {}) {
+export function overrideCommand(argv, { env = pickEnv(), cwd = process.cwd(), now = Date.now() } = {}) {
   const args = [...argv];
   if (args.indexOf('--from-command') !== 0) return { code: 3, out: OVERRIDE_REFUSAL };
   args.shift();

@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import os from 'node:os';
+import { pickEnv } from '../util/env.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
@@ -17,7 +18,7 @@ export const NONCE_PREFIX = 'nonce-';
  * Claude Code gives the prompt hook the plugin data folder (CLAUDE_PLUGIN_DATA) but not the shell of a typed command, so the
  * two cannot agree on it. The proof therefore also lives in one fixed per-user folder (owner-only), which both can find.
  */
-export function sharedProofDir(env = process.env) {
+export function sharedProofDir(env = pickEnv()) {
   if (env.NEVER_TWICE_PROOF_DIR) return env.NEVER_TWICE_PROOF_DIR;
   const uid = typeof process.getuid === 'function' ? process.getuid() : 'user';
   return path.join(os.tmpdir(), `never-twice-proof-${uid}`);
@@ -40,7 +41,7 @@ export function commandFromPrompt(prompt) {
 }
 
 /** Write the nonce for one command (overwrites the earlier one). Returns true when the file was written. */
-export function issueNonce(cmd, { dataDir, now = Date.now(), shared = false, env = process.env }) {
+export function issueNonce(cmd, { dataDir, now = Date.now(), shared = false, env = pickEnv() }) {
   if (!PERSON_COMMANDS.includes(cmd)) return false;
   const dirs = typeof dataDir === 'string' ? [dataDir] : [];
   if (shared) dirs.push(sharedProofDir(env));
@@ -64,7 +65,7 @@ export function issueNonce(cmd, { dataDir, now = Date.now(), shared = false, env
  * Consume the nonce of `cmd`: the file must exist, name this command, not be expired; it is claimed by an atomic rename and
  * deleted, so a second call finds nothing. Returns { ok }.
  */
-export function consumePersonNonce(cmd, { dataDir, now = Date.now(), env = process.env }) {
+export function consumePersonNonce(cmd, { dataDir, now = Date.now(), env = pickEnv() }) {
   if (!PERSON_COMMANDS.includes(cmd) || typeof dataDir !== 'string') return { ok: false };
   const dirs = [dataDir, sharedProofDir(env)];
   let ok = false;

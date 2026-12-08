@@ -8,22 +8,27 @@
 
 import fs from 'node:fs';
 import os from 'node:os';
+import { pickEnv } from '../util/env.js';
 import path from 'node:path';
 import { defaultDataDir } from '../contract/env.js';
 import { normalize } from './guard.js';
 import { foldString, foldComponent, foldPath, hasUnexpectedChars } from './fold.js';
+import { recordsMigrated } from '../reuserecord/folders.js';
+import { settingsMigrated } from '../contract/projectfiles.js';
 
 export const WRITE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+// The general text (the typed-command refusals and anything that has no single path); a blocked call gets denyReason(path, what), which names the path.
 export const PATH_DENY_REASON =
-  'Blocked: the reuse record (.willgt/decisions/*.reuse.yaml), the NeverTwice data folder and the old migrated scan are changed only by the NeverTwice scripts and by the developer\'s own commands. Do not edit them with a tool or a shell command; ask the developer to type /never-twice:choose to change a choice.';
+  'Blocked: the reuse records (.never-twice/decisions/), the guard setting, the NeverTwice data folder, the event log and the proof files are changed only by the NeverTwice scripts and by the developer\'s own commands; so are the older .willgt/decisions/*.reuse.yaml records and .willgt/never-twice.json until they are moved. Do not edit them with a tool or a shell command; ask the developer to type /never-twice:choose to change a choice. Other files under .willgt/ (for example skills.yaml) are not blocked.';
 
+const MARKER_NAME = '.migrated-from-willgt';
 const CHOICE_SCAN_NAMES = ['reuse-scan.yaml.migrated', 'reuse-scan.yaml'];
 
 /**
  * The folders the plugin keeps its own files in: the effective data folder, the default one, and wherever CLAUDE_PLUGIN_DATA
  * points (the managed folder under ~/.claude/plugins/data that hooks see is not used any more, but the model may not write there either).
  */
-function dataFolders(env = process.env) {
+function dataFolders(env = pickEnv()) {
   const out = [path.resolve(defaultDataDir(env)), path.resolve(path.join(os.homedir(), '.never-twice'))];
   if (typeof env.CLAUDE_PLUGIN_DATA === 'string' && env.CLAUDE_PLUGIN_DATA) out.push(path.resolve(env.CLAUDE_PLUGIN_DATA));
   return [...new Set(out)];
@@ -57,7 +62,7 @@ function dirIdentity(p) {
   }
 }
 
-/** The identities of the data folders and of every `.willgt/decisions` folder from the working folder up to the root. */
+/** The identities of the data folders and of every `.never-twice/decisions` folder from the working folder up to the root. (The older .willgt folders are judged by oldWillgtClass: only their record and setting files, only until moved.) */
 function protectedIdentities(cwd, env) {
   const ids = new Set();
   for (const d of dataFolders(env)) {
@@ -66,7 +71,7 @@ function protectedIdentities(cwd, env) {
   }
   let cur = path.resolve(cwd);
   for (;;) {
-    const id = dirIdentity(path.join(cur, '.willgt', 'decisions'));
+    const id = dirIdentity(path.join(cur, '.never-twice', 'decisions'));
     if (id) ids.add(id);
     const parent = path.dirname(cur);
     if (parent === cur) break;
@@ -95,12 +100,13 @@ function insideIdentity(p, ids) {
 function matchesRecordPattern(p) {
   const parts = foldPath(p, path.sep).split(path.sep);
   const n = parts.length;
-  if (n >= 3 && parts[n - 2] === 'decisions' && parts[n - 3] === '.willgt' && parts[n - 1].endsWith('.reuse.yaml')) return true;
+  if (n >= 3 && parts[n - 2] === 'decisions' && parts[n - 3] === '.never-twice' && parts[n - 1].endsWith('.reuse.yaml')) return true;
+  // the whole new record folder (records, the migration note), and the folder itself
+  for (let w = 0; w < n - 1; w++) if (parts[w] === '.never-twice' && parts[w + 1] === 'decisions') return true;
   if (n >= 2 && parts[n - 2] === '.never-twice' && CHOICE_SCAN_NAMES.includes(parts[n - 1])) return true;
-  if (n >= 2 && parts[n - 2] === '.willgt' && parts[n - 1] === 'never-twice.json') return true; // the guard setting is the person's to change
+  if (n >= 2 && parts[n - 2] === '.never-twice' && (parts[n - 1] === 'project-settings.json' || parts[n - 1].startsWith('project-settings.from-willgt') || parts[n - 1].startsWith('.migrated-settings'))) return true; // the guard setting is the person's to change
   if (/^events(-[0-9]+)?\.jsonl$/.test(parts[n - 1] || '')) return true; // the local event log and its closed files
-  // anything else under a .willgt folder (a new one included) is not the AI's to write; only .willgt/packages (placed by get) is
-  for (let w = 0; w < n; w++) if (parts[w] === '.willgt' && parts[w + 1] !== 'packages') return true; // also the folder itself
+  // (.willgt: only the older record files and the older setting file, only until moved: see oldWillgtClass)
   // the plugin's own proof-of-person files
   if (parts[n - 1] === 'issue-nonce.js' || (n >= 3 && parts[n - 3] === 'lib' && parts[n - 2] === 'choose' && parts[n - 1] === 'nonce.js') || parts[n - 1].startsWith('nonce-')) return true;
   return false;
@@ -111,13 +117,20 @@ function matchesRecordPattern(p) {
  * @param {unknown} filePath
  * @param {{ cwd?: string, env?: object }} [ctx]
  */
-export function isProtectedPath(filePath, { cwd = process.cwd(), env = process.env } = {}) {
-  if (typeof filePath !== 'string' || filePath === '' || filePath.includes('\0')) return true;
+export function isProtectedPath(filePath, ctx = {}) { return protectedKind(filePath, ctx) !== null; }
+/** What a protected path is, in plain words, or null when the model may write it. */
+export function protectedKind(filePath, { cwd = process.cwd(), env = pickEnv() } = {}) {
+  const Y = (what) => what;
+  if (typeof filePath !== 'string' || filePath === '' || filePath.includes('\0')) return Y('a path that could not be checked');
   try {
     const abs = path.resolve(cwd, filePath);
-    if (matchesRecordPattern(abs)) return true;
+    const oldA = oldWillgtClass(abs);
+    if (oldA) return Y(oldA.what);
+    if (matchesRecordPattern(abs)) return Y(kindOfPath(abs));
     const real = realish(abs);
-    if (matchesRecordPattern(real)) return true;
+    const oldR = oldWillgtClass(real);
+    if (oldR) return Y(oldR.what);
+    if (matchesRecordPattern(real)) return Y(kindOfPath(real));
     for (const d of dataFolders(env)) {
       let dReal = d;
       try {
@@ -127,27 +140,46 @@ export function isProtectedPath(filePath, { cwd = process.cwd(), env = process.e
       }
       const absL = foldPath(abs, path.sep);
       const realL = foldPath(real, path.sep);
-      for (const root of [foldPath(d, path.sep), foldPath(dReal, path.sep)]) if (absL === root || absL.startsWith(root + path.sep) || realL === root || realL.startsWith(root + path.sep)) return true;
+      for (const root of [foldPath(d, path.sep), foldPath(dReal, path.sep)]) if (absL === root || absL.startsWith(root + path.sep) || realL === root || realL.startsWith(root + path.sep)) return Y('the NeverTwice data folder or one of its files');
     }
     // the directory itself, whatever the file is called: any path that resolves into a protected directory
     const ids = protectedIdentities(cwd, env);
-    for (const start of [abs, real]) if (insideIdentity(start, ids)) return true;
+    for (const start of [abs, real]) if (insideIdentity(start, ids)) return Y('the reuse records folder (.never-twice/decisions) or a folder that leads into it');
     // fail closed: a name with control or non-ASCII characters that mentions the record folder or the data folder cannot be judged by its spelling
-    const foldedAbs = foldPath(abs, path.sep);
-    if (hasUnexpectedChars(abs) || hasUnexpectedChars(real)) {
-      const names = ['willgt', ...dataFolders(env).map((d) => foldComponent(path.basename(d)))].filter(Boolean);
-      const foldedReal = foldPath(real, path.sep);
-      if (names.some((n) => foldedAbs.includes(n) || foldedReal.includes(n))) return true;
-    }
-    return false;
+    // The test looks only at the part that decides what is protected: the components FROM the first one that names .willgt or the data folder, onward. The project path
+    // BEFORE it (a user called Müller, a folder Zürich, Cyrillic or CJK names, an emoji, even an invisible character in a real folder name) is a real path, resolved as it is.
+    const names = [...(unmigratedAround(cwd) ? ['willgt'] : []), ...dataFolders(env).map((d) => foldComponent(path.basename(d)))].filter(Boolean);
+    const oddTail = (p) => {
+      const comps = p.split(path.sep);
+      const at = comps.findIndex((c) => { const fc = foldComponent(c); return names.some((n) => fc.includes(n)); });
+      return at >= 0 && hasUnexpectedChars(comps.slice(at).join(path.sep));
+    };
+    if (oddTail(abs) || oddTail(real)) return Y('a path in the NeverTwice data folder whose name could not be checked');
+    return null;
   } catch {
-    return true;
+    return Y('a path that could not be checked');
   }
+}
+
+/** What a protected path is (by its folded name), in plain words. */
+function kindOfPath(p) {
+  const parts = foldPath(p, path.sep).split(path.sep);
+  const last = parts[parts.length - 1] || '';
+  if (last.startsWith('nonce-') || last === 'issue-nonce.js' || last === 'nonce.js') return 'a proof file (it holds the typed-command proof)';
+  if (/^events(-[0-9]+)?\.jsonl$/.test(last)) return 'the event log';
+  if (last === 'project-settings.json' || last.startsWith('project-settings.from-willgt') || last.startsWith('.migrated-settings')) return 'the guard setting (.never-twice/project-settings.json)';
+  if (CHOICE_SCAN_NAMES.includes(last)) return 'the old migrated scan';
+  if (last.endsWith('.reuse.yaml')) return 'a reuse record';
+  if (last === MARKER_NAME) return 'the migration note of the reuse records';
+  return 'the reuse records folder (.never-twice/decisions)';
 }
 
 // ---- shell commands that write -----------------------------------------------------------------------------------
 
 const OPERATOR_CHARS = new Set([';', '|', '&', '(', ')', '<', '>', '\n']);
+
+/** A new line outside the tokens separates commands like ';' does (normalize() would turn it into a space and glue two commands into one). The quotes are removed later, as before. */
+function prepareCommand(command) { return command.replace(/[\r\n]+/g, ' ; '); }
 
 /** Split a (normalised) command into simple commands of tokens; a redirect keeps its operator as its own token. */
 function tokenize(command) {
@@ -203,22 +235,87 @@ function stripVersion(prog) {
   return prog.slice(0, end);
 }
 
-/** The folder itself (.willgt, .never-twice, the data folder), so `rm -rf .willgt` and `mv .willgt x` are seen. */
+/** The folder itself (.never-twice, the data folder), so `rm -rf .never-twice` and `mv .never-twice x` are seen. (.willgt is judged by the state of the project: see oldScan.) */
 function protectedDirToken(token, markers) {
   let t = token; // tokens come from the folded command text
   while (t.length > 1 && t.endsWith('/')) t = t.slice(0, -1);
   const base = t.slice(t.lastIndexOf('/') + 1);
-  return base === '.willgt' || base === '.never-twice' || markers.includes(t);
+  return base === '.never-twice' || markers.includes(t);
 }
 
 function protectedToken(token, markers) {
   const t = token; // tokens come from the folded command text (normalize), and the markers are folded too
-  if (t.includes('.willgt/decisions') || t.endsWith('.reuse.yaml') || t.includes('.reuse.yaml') || t.includes('.never-twice') || t.includes('reuse-scan.yaml')) return true;
-  if (t.includes('.willgt') || t.includes('nonce-') || t.includes('issue-nonce')) return true;
-  if (t.includes('events.jsonl') || t.includes('never-twice.json') || /events-[0-9]+\.jsonl/.test(t)) return true; // the event log, its closed files, and the project's guard setting
+  if (t.includes('.reuse.yaml') || t.includes('.never-twice') || t.includes('reuse-scan.yaml')) return true;
+  if (t.includes('nonce-') || t.includes('issue-nonce')) return true;
+  if (t.includes('events.jsonl') || t.includes('project-settings') || /events-[0-9]+\.jsonl/.test(t)) return true; // the event log, its closed files, and the project's guard setting
   return markers.some((m) => t.includes(m));
 }
 
+// ---- the older .willgt files, judged by the state of the PROJECT (a local file-system check at decision time) --------------------
+// The records and the guard setting moved to .never-twice/ (the note files below say the move is DONE). Until then, and only until then, the guard keeps
+//   .willgt/decisions/<name>.reuse.yaml  and  .willgt/never-twice.json  (the OLD record files and the OLD setting file) out of the AI's hands,
+// and, while one of them is still waiting, a command that would delete, move or overwrite it or its parent folder (rm -rf .willgt, mv .willgt/decisions x...).
+// Nothing else under .willgt is ever protected (skills.yaml, packages, other tools' files); once the move is done nothing under .willgt is.
+// This state is used by the FILE TOOLS (precise, in every state). A shell line is judged differently: see shellPending below.
+const hasGlob = (s) => /[*?[]/.test(s);
+function globMatch(pattern, name) {
+  let re = '';
+  for (const ch of pattern) re += ch === '*' ? '[^/]*' : ch === '?' ? '[^/]' : /[.+^${}()|\\]/.test(ch) ? `\\${ch}` : ch;
+  try { return new RegExp(`^${re}$`).test(name); } catch { return true; } // a pattern that cannot be read is treated as matching
+}
+// a name may carry trailing punctuation from the code around it (open('.willgt/never-twice.json','w') leaves  never-twice.json,w): that still names the file
+const isDecisionsName = (c) => /^decisions([^a-z0-9._-].*)?$/.test(c) || (hasGlob(c) && globMatch(c, 'decisions'));
+const isSettingsName = (c) => /^never-twice\.json([^a-z0-9._-].*)?$/.test(c) || (hasGlob(c) && globMatch(c, 'never-twice.json'));
+function oldRecordFilesExist(root) { try { return fs.readdirSync(path.join(root, '.willgt', 'decisions')).some((n) => n.endsWith('.reuse.yaml')); } catch { return false; } }
+function oldSettingsExists(root) { try { return fs.statSync(path.join(root, '.willgt', 'never-twice.json')).isFile(); } catch { return false; } }
+const recordsPending = (root) => !recordsMigrated(root) && oldRecordFilesExist(root);
+const settingsPending = (root) => !settingsMigrated(root) && oldSettingsExists(root);
+
+/** Where `rest` (the components after a .willgt component, folded) puts a path: 'file' (an old protected file), 'dir' (the folder or decisions folder), or null. */
+function classifyWillgt(root, rest) {
+  if (rest.length === 2 && isDecisionsName(rest[0]) && (rest[1].includes('.reuse.yaml') || hasGlob(rest[1])) && !recordsMigrated(root)) return { kind: 'file', what: 'an older reuse record that is waiting to be moved' };
+  if (rest.length === 1 && isSettingsName(rest[0]) && !settingsMigrated(root)) return { kind: 'file', what: 'the older guard setting file, waiting to be moved' };
+  if (rest.length === 0 && (recordsPending(root) || settingsPending(root))) return { kind: 'dir', what: 'the older .willgt folder, which still holds a record or setting waiting to be moved' };
+  if (rest.length === 1 && (isDecisionsName(rest[0]) || hasGlob(rest[0])) && recordsPending(root)) return { kind: 'dir', what: 'the older .willgt/decisions folder, which still holds records waiting to be moved' };
+  return null;
+}
+/** The folder as it exists on disk: the plain spelling, else its NFC or NFD form (macOS stores accented names decomposed); the plain one when none exists. */
+function existingForm(dir) {
+  for (const cand of [dir, dir.normalize('NFC'), dir.normalize('NFD')]) { try { if (fs.statSync(cand).isDirectory()) return cand; } catch { /* try the next form */ } }
+  return dir;
+}
+/** The path (absolute) judged: the first protected old file or folder it names, or null. Components are folded, so spelling tricks do not help. */
+export function oldWillgtClass(absPath) {
+  const parts = absPath.split(path.sep);
+  const f = parts.map(foldComponent);
+  for (let i = 0; i < f.length; i++) {
+    if (f[i] !== '.willgt') continue;
+    const root = existingForm(parts.slice(0, i).join(path.sep) || path.sep);
+    const c = classifyWillgt(root, f.slice(i + 1));
+    if (c) return c;
+  }
+  return null;
+}
+/** No project at or above `cwd` has both migration notes: the older .willgt files may still be waiting or planted. */
+function unmigratedAround(cwd) {
+  let cur = path.resolve(cwd);
+  for (;;) {
+    if (recordsMigrated(cur) && settingsMigrated(cur)) return false;
+    const parent = path.dirname(cur);
+    if (parent === cur) return true;
+    cur = parent;
+  }
+}
+/** Some project at or above `cwd` still has an old record or setting waiting (used when a name cannot be resolved). */
+function somethingWaitingAround(cwd) {
+  let cur = path.resolve(cwd);
+  for (;;) {
+    if (recordsPending(cur) || settingsPending(cur)) return true;
+    const parent = path.dirname(cur);
+    if (parent === cur) return false;
+    cur = parent;
+  }
+}
 // ---- the read-only allowlist: with a protected token on the line, any other program is refused ----------------
 
 const READERS = new Set(['cat', 'ls', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'wc', 'diff', 'cmp', 'stat', 'file']);
@@ -254,7 +351,8 @@ function readOnlyCommand(tokens) {
 function launcherCall(prog, args) {
   if (prog !== 'sh' && prog !== 'bash') return false;
   const rest = args.filter((a) => !a.startsWith('-'));
-  return rest.length >= 2 && (rest[0] === 'run' || rest[0].endsWith('/run')) && (rest[1] === 'check' || rest[1] === 'end');
+  const isLauncher = rest.length >= 2 && (rest[0] === 'run' || rest[0].endsWith('/run') || rest[0] === 'run.sh' || rest[0].endsWith('/run.sh')); // run.sh now, run before
+  return isLauncher && (rest[1] === 'check' || rest[1] === 'end');
 }
 
 /** A token that names a nonce file (a read of the proof-of-person files is refused too). */
@@ -262,21 +360,81 @@ function namesNonceFile(tokens) {
   return tokens.some((t) => t.includes('nonce-') && (t.includes('/') || t.endsWith('.json')));
 }
 
+// ---- a shell line, while an older file is still waiting ---------------------------------------------------------------
+// shellPending: an older record (`.willgt/decisions/*.reuse.yaml`) exists and the records note does not, or the older setting file exists and the
+// settings note does not, in a project at or above the working folder (or the project a `.willgt` word on the line points into). While that is true a
+// shell line is judged by the OLD BLANKET RULE exactly as it was before the older files were given up (legacyToken, legacyDirToken): any program that
+// writes and shares a line with `.willgt`, `never-twice.json`, a `*.reuse.yaml` name or one of the folders is refused, whatever the spelling (braces, globs,
+// a link, an interpreter's text...), because the line cannot be resolved with certainty. Otherwise (a project that never had older files, or whose notes exist)
+// a shell line is checked only for the `.never-twice` files and for the `*.reuse.yaml` name rule: the sealed records anywhere are `*.reuse.yaml`
+// files, so a command that names one is always refused when it writes (it could be a sealed record; `.willgt/decisions/new.reuse.yaml` too).
+// The file tools are judged precisely in every state: see oldWillgtClass.
+function pendingRoot(root) { return recordsPending(root) || settingsPending(root); }
+function shellPending(command, normalized, cwd) {
+  const ancestors = [];
+  let cur = path.resolve(cwd);
+  for (;;) { ancestors.push(cur); const parent = path.dirname(cur); if (parent === cur) break; cur = parent; }
+  if (ancestors.some(pendingRoot)) return true;
+  if (!normalized.includes('.willgt') && !/\.willgt/i.test(command)) return false;
+  // A .willgt word on the line may point into another project. The folded text (lower case, NFKC) is for COMPARING only: a file system that is case
+  // sensitive does not find a lower-cased copy of a real path. So the candidate roots come first from the ORIGINAL words (quotes and backslashes removed,
+  // case kept), then from the folded words (for the full-width and invisible-character spellings), and each is matched to an ancestor of the working folder.
+  const raw = command.replace(/["'\\`^]/g, '');
+  const candidates = [];
+  const addAt = (text, at) => { // every start after a separator (a space too: a path may hold one) within 400 characters before the .willgt word, nearest 12
+    const from = Math.max(0, at - 400); const starts = [];
+    for (let j = at; j >= from; j--) if (j === 0 || /[\s>=<;&|(,]/.test(text[j - 1])) { starts.push(j); if (starts.length >= 12) break; }
+    for (const j of starts) { const p = text.slice(j, at).trim(); candidates.push(path.resolve(cwd, p || '.'), path.resolve(cwd, (p || '.').normalize('NFC')), path.resolve(cwd, (p || '.').normalize('NFD'))); }
+  };
+  let seen = 0;
+  for (const m of raw.matchAll(/\.willgt/gi)) { if (++seen > 20) break; addAt(raw, m.index); }
+  seen = 0;
+  for (const m of normalized.matchAll(/\.willgt/g)) { if (++seen > 20) break; addAt(normalized, m.index); }
+  for (const abs of candidates) {
+    const asAncestor = ancestors.find((x) => foldPath(x, path.sep) === foldPath(abs, path.sep)); // a comparison: folded on both sides
+    if (pendingRoot(abs) || (asAncestor && pendingRoot(asAncestor))) return true;
+  }
+  return false;
+}
+// the old blanket rule, as it was (the token tests only; the rest of the line logic is shared)
+function legacyDirToken(token, markers) {
+  let t = token;
+  while (t.length > 1 && t.endsWith('/')) t = t.slice(0, -1);
+  const base = t.slice(t.lastIndexOf('/') + 1);
+  return base === '.willgt' || base === '.never-twice' || markers.includes(t);
+}
+function legacyToken(token, markers) {
+  const t = token;
+  if (t.includes('.willgt/decisions') || t.endsWith('.reuse.yaml') || t.includes('.reuse.yaml') || t.includes('.never-twice') || t.includes('reuse-scan.yaml')) return true;
+  if (t.includes('.willgt') || t.includes('nonce-') || t.includes('issue-nonce')) return true;
+  if (t.includes('events.jsonl') || t.includes('never-twice.json') || t.includes('project-settings') || /events-[0-9]+\.jsonl/.test(t)) return true;
+  return markers.some((m) => t.includes(m));
+}
+
 /**
- * Does this shell command write to the reuse record, the data folder or the migrated scan? Reading (cat, grep, git add,
- * git diff, cp from the record) is allowed.
+ * Does this shell command write to a protected file or folder (see above)? Reading (cat, grep, git add, git diff, cp from the record) is allowed.
+ * Returns the word that matched and what it is, or null.
  */
-export function bashWritesProtected(command, { env = process.env } = {}) {
-  if (typeof command !== 'string') return false;
+export function bashProtectedHit(command, { env = pickEnv(), cwd = process.cwd() } = {}) {
+  if (typeof command !== 'string') return null;
   const markers = dataFolders(env).map((d) => foldString(d));
-  const normalized = normalize(command);
-  const wholeHasMarker = protectedToken(normalized, markers);
-  const hasBacktick = command.includes('`'); // the quotes are removed before tokenising, so a backtick substitution is noted here
+  const normalized = normalize(prepareCommand(command));
   const commands = tokenize(normalized);
-  const wholeHasDir = commands.some((c) => c.some((t) => protectedDirToken(t, markers)));
-  if (commands.some((c) => namesNonceFile(c))) return true;
+  const pending = shellPending(command, normalized, cwd);
+  const P = pending ? { tok: legacyToken, dir: legacyDirToken } : { tok: protectedToken, dir: protectedDirToken };
+  const hasBacktick = command.includes('`'); // the quotes are removed before tokenising, so a backtick substitution is noted here
+  const wholeHasMarker = P.tok(normalized, markers);
+  const wholeHasDir = commands.some((c) => c.some((t) => P.dir(t, markers)));
+  const hit = (tok, what) => ({ word: tok, what: what || describeToken(tok, pending) });
+  const firstProtected = () => {
+    for (const tokens of commands) for (const t of tokens) if (P.tok(t, markers) || P.dir(t, markers)) return hit(t);
+    return hit(normalized.slice(0, 80), 'a protected NeverTwice file or folder');
+  };
+  for (const c of commands) if (namesNonceFile(c)) return hit(c.find((t) => t.includes('nonce-')) || 'a proof file', 'a proof file (it holds the typed-command proof)');
   // a protected name on the line: every program on it must be a read-only one (also after a pipe, ;, && or $( )
-  if (wholeHasMarker || wholeHasDir) for (const tokens of commands) if (!readOnlyCommand(tokens)) return true;
+  // a backtick substitution runs a command whose text the quotes-removed tokens cannot show: with a protected name on the line it is refused
+  if ((wholeHasMarker || wholeHasDir) && hasBacktick) return firstProtected();
+  if (wholeHasMarker || wholeHasDir) for (const tokens of commands) if (!readOnlyCommand(tokens)) return firstProtected();
   for (const tokens of commands) {
     let i = 0;
     while (i < tokens.length && (isAssignment(tokens[i]) || WRAPPERS.has(path.basename(tokens[i])))) {
@@ -290,24 +448,72 @@ export function bashWritesProtected(command, { env = process.env } = {}) {
     // redirects: > >> >| &> followed by a protected target, or by a name built with $ (a variable or a command substitution)
     for (let k = 0; k < tokens.length - 1; k++) {
       if (!tokens[k].startsWith('>')) continue;
-      if (protectedToken(tokens[k + 1], markers) || (wholeHasMarker && (tokens[k + 1].includes('$') || hasBacktick))) return true;
+      if (P.tok(tokens[k + 1], markers) || (wholeHasMarker && (tokens[k + 1].includes('$') || hasBacktick))) return hit(tokens[k + 1]);
     }
     if (launcherCall(prog, args)) continue; // the launcher's own check and end steps: the older rules below are for interpreters running other code
     // an interpreter running code that names a protected path anywhere in the command (the code may sit inside quotes and parentheses)
-    if ((INTERPRETERS.has(progBase) || INTERPRETERS.has(prog)) && wholeHasMarker) return true;
+    if ((INTERPRETERS.has(progBase) || INTERPRETERS.has(prog)) && wholeHasMarker) return firstProtected();
     // xargs builds a command from its input: with a protected path anywhere in the line it is refused
-    if (prog === 'xargs' && (wholeHasMarker || wholeHasDir)) return true;
-    const anyProtected = args.some((a) => protectedToken(a, markers) || protectedDirToken(a, markers));
+    if (prog === 'xargs' && (wholeHasMarker || wholeHasDir)) return firstProtected();
+    const anyProtected = args.some((a) => P.tok(a, markers) || P.dir(a, markers));
     if (!anyProtected) continue;
-    if (prog === 'find' && args.some((a) => FIND_ACTIONS.has(a))) return true;
-    if (ALL_ARGS.has(prog)) return true;
-    if (LAST_ARG.has(prog) && protectedToken(args[args.length - 1] || '', markers)) return true;
-    if (INTERPRETERS.has(progBase) || INTERPRETERS.has(prog)) return true;
-    if ((prog === 'sed' || prog === 'perl' || prog === 'ruby' || prog === 'awk' || prog === 'gawk') && args.some((a) => (a.startsWith('-') && !a.startsWith('--') && a.includes('i')) || a === 'inplace' || a === '--in-place' || a.startsWith('--in-place'))) return true;
-    if (prog === 'dd' && args.some((a) => a.startsWith('of=') && protectedToken(a.slice(3), markers))) return true;
-    if (prog === 'git' && args.some((a) => ['checkout', 'restore', 'apply', 'am', 'mv', 'rm', 'reset', 'clean', 'stash'].includes(a))) return true;
+    const which = () => hit(args.find((a) => P.tok(a, markers) || P.dir(a, markers)));
+    if (prog === 'find' && args.some((a) => FIND_ACTIONS.has(a))) return which();
+    if (ALL_ARGS.has(prog)) return which();
+    if (LAST_ARG.has(prog) && P.tok(args[args.length - 1] || '', markers)) return which();
+    if (INTERPRETERS.has(progBase) || INTERPRETERS.has(prog)) return which();
+    if ((prog === 'sed' || prog === 'perl' || prog === 'ruby' || prog === 'awk' || prog === 'gawk') && args.some((a) => (a.startsWith('-') && !a.startsWith('--') && a.includes('i')) || a === 'inplace' || a === '--in-place' || a.startsWith('--in-place'))) return which();
+    if (prog === 'dd' && args.some((a) => a.startsWith('of=') && P.tok(a.slice(3), markers))) return which();
+    if (prog === 'git' && args.some((a) => ['checkout', 'restore', 'apply', 'am', 'mv', 'rm', 'reset', 'clean', 'stash'].includes(a))) return which();
   }
-  return false;
+  return null;
+}
+export function bashWritesProtected(command, ctx) { return bashProtectedHit(command, ctx) !== null; }
+
+/** What a token is, in plain words, for the message. */
+function describeToken(t, pending) {
+  if (pending && t.includes('never-twice.json') && !t.includes('.never-twice')) return 'the older guard setting file, waiting to be moved';
+  if (pending && t.includes('.willgt') && t.includes('.reuse.yaml')) return 'an older reuse record that is waiting to be moved';
+  if (pending && t.includes('.willgt')) return 'the older .willgt folder, which still holds a record or setting waiting to be moved (a shell line that names it is refused until they are moved)';
+  if (t.includes('nonce-') || t.includes('issue-nonce')) return 'a proof file (it holds the typed-command proof)';
+  if (t.includes('project-settings')) return 'the guard setting (.never-twice/project-settings.json)';
+  if (t.includes('events')) return 'the event log';
+  if (t.includes('reuse-scan')) return 'the old migrated scan';
+  if (t.includes('.reuse.yaml')) return 'a reuse record';
+  if (t.includes('.never-twice/decisions')) return 'the reuse records folder (.never-twice/decisions)';
+  if (t.includes('.never-twice')) return 'the NeverTwice folder (.never-twice)';
+  return 'the NeverTwice data folder or one of its files';
+}
+// Characters that are never shown, although some are not "format" characters: variation selectors, the combining grapheme joiner, the Mongolian free variation
+// selectors, the Khmer inherent vowels, the Hangul fillers, the braille blank, the object replacement character. They are built from numbers, not typed.
+const HIDDEN = new RegExp('[' + [[0x034f, 0x034f], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180e], [0x2800, 0x2800], [0x3164, 0x3164], [0xfe00, 0xfe0f], [0xffa0, 0xffa0], [0xfffc, 0xfffc], [0xe0100, 0xe01ef]]
+  .map(([x, y]) => String.fromCodePoint(x) + '-' + String.fromCodePoint(y)).join('') + ']', 'gu');
+const EMPTY_NAME = '(a name made only of invisible characters)';
+/**
+ * The path (or word) as the person should see it. It comes from the model's own call, so it is NEVER echoed raw: only printable characters are kept
+ * (an allow-list: control, format, surrogate, private-use, unassigned and line/paragraph separator characters, the tag characters, the variation selectors and the
+ * listed fillers are removed), white space is collapsed, and it is put in backticks. A long name is cut so that the PROTECTED part stays visible: from the first
+ * .willgt or .never-twice component on (with up to 8 characters before it), else the end of the name; never more than 80 characters.
+ */
+function shown(p) {
+  let s = String(p);
+  s = s.replace(/\u001b\[[0-?]*[ -\/]*[@-~]/g, '').replace(/\u001b[@-_]/g, ''); // ANSI sequences, whole
+  s = s.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').replace(/[\p{Cf}\p{Cs}\p{Co}\p{Cn}]+/gu, '').replace(HIDDEN, '');
+  s = s.replace(/\s+/g, ' ').trim().replace(/`/g, "'");
+  if (!s) return `\`${EMPTY_NAME}\``;
+  if (s.length > 80) {
+    const m = /\.(?:willgt|never-twice)/i.exec(s);
+    if (m) {
+      const start = Math.max(0, m.index - 8); const lead = start > 0 ? '...' : ''; let body = s.slice(start);
+      if (lead.length + body.length > 80) body = `${body.slice(0, 80 - lead.length - 3)}...`;
+      s = lead + body;
+    } else s = `...${s.slice(-77)}`;
+  }
+  return `\`${s}\``;
+}
+/** The deny message: the exact path it blocked, what it is, and how the developer can change it. */
+export function denyReason(target, what) {
+  return `NeverTwice blocked this call because it would change ${shown(target)}: ${what}. These files hold your choices and settings, so only you change them: type the command (/never-twice:choose ..., /never-twice:setup ...) or edit the file yourself in a terminal outside Claude Code. Other files under .willgt/ (for example skills.yaml) are not blocked.`;
 }
 
 /**
@@ -321,17 +527,19 @@ export function checkToolCall(input, ctx = {}) {
   const ti = input && input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
   if (WRITE_TOOLS.includes(name)) {
     const target = name === 'NotebookEdit' ? ti.notebook_path : ti.file_path;
-    return isProtectedPath(target, ctx) ? { deny: true, reason: PATH_DENY_REASON } : { deny: false };
+    const k = protectedKind(target, ctx);
+    return k ? { deny: true, reason: denyReason(typeof target === 'string' ? target : '(no path given)', k) } : { deny: false };
   }
   if (name === 'Read') {
     const f = typeof ti.file_path === 'string' ? foldString(ti.file_path) : '';
-    return f.includes('nonce-') ? { deny: true, reason: PATH_DENY_REASON } : { deny: false };
+    return f.includes('nonce-') ? { deny: true, reason: denyReason(ti.file_path, 'a proof file (it holds the typed-command proof)') } : { deny: false };
   }
   if (name === 'Bash' || name === '') {
     const cmd = ti.command;
     const first = ctx.bashDeny ? ctx.bashDeny(cmd) : { deny: false };
     if (first.deny) return first;
-    if (bashWritesProtected(cmd, ctx)) return { deny: true, reason: PATH_DENY_REASON };
+    const h = bashProtectedHit(cmd, ctx);
+    if (h) return { deny: true, reason: denyReason(h.word, h.what) };
   }
   return { deny: false };
 }

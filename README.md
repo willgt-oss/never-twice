@@ -60,7 +60,7 @@ flowchart TB
 
 ## Install
 
-You need [Claude Code](https://claude.com/claude-code) and **Node 14.17 or newer** (the plugin's scripts run on Node; if it is missing, the plugin tells you).
+You need [Claude Code](https://claude.com/claude-code) and **Node 22 or newer** (the plugin's scripts run on Node; if it is missing, the plugin tells you). On Node below 22 NeverTwice turns itself off with one message per session, and the check does not run. Most tool calls go through. It stops your AI from writing to the records or settings files only when the call names their path in plain text; a command that builds the path another way is not stopped. A Bash call that names those paths is stopped even when it only reads them; the Read, Grep and Glob tools are not stopped.
 
 In Claude Code, from any project:
 
@@ -117,7 +117,7 @@ Eight of the nine commands are blocked for your AI; `/never-twice:receipt` only 
 ## What it keeps on your machine
 
 - **A search index** of the folders you pointed it at (secret-looking files are never read).
-- **A reuse record per feature:** `.willgt/decisions/<feature>.reuse.yaml` in your project. It says what existed, what you chose, and when. You can commit it with your code.
+- **A reuse record per feature:** `.never-twice/decisions/<feature>.reuse.yaml` in your project. It says what existed, what you chose, and when. You can commit it with your code. Records from an older `.willgt/decisions/` are read, and moved here once, byte for byte.
 - **Your receipts and four local counters** (checks that found something, finds you reused, return visits within a week, modules you prepared to publish).
 - **A local copy of the free shelf list.**
 
@@ -126,12 +126,12 @@ Nothing about you leaves your machine. The only network use is `/never-twice:ref
 ## Honest limits
 
 - **Search is by words, not meaning.** If your old code never uses the words you ask for, it will not be found. Give your AI two to four key nouns.
-- **The guard is a text check, not a guarantee.** It refuses the obvious ways for your AI to choose for you (the person-only commands also need a one-time proof that you typed them), but a program the AI writes and runs, or a command it hides in an encoding, can get past it. The record is a file you can read; review it before you rely on it.
+- **The guard is a text check, not a guarantee.** It refuses the obvious ways for your AI to choose for you (the person-only commands also need a one-time proof that you typed them), but a program the AI writes and runs, or a command it hides in an encoding, can get past it. The record is a file you can read; review it before you rely on it. In a project whose old records (`.willgt/decisions/*.reuse.yaml`) or old setting file (`.willgt/never-twice.json`) have not been moved yet, a shell command that names `.willgt` and is not a plain read is blocked until the first NeverTwice run moves them (if a move is not possible they stay protected), and some commands that only read a protected name may be refused too: use the Read, Grep and Glob tools or a terminal. The file tools can write other ordinary file names under `.willgt/` (for example `skills.yaml`).
 - **The receipt is an estimate,** not a measurement.
 - **The free shelf is small** (one piece so far) and grows as people share.
 - Tested on macOS, not on Windows or Linux.
 
-Hooks and commands start through one launcher, `sh bin/run <name>`, which only runs the Node scripts of this plugin; nothing else is started except four fixed git calls by prepare.
+Hooks and commands start through one launcher, `sh bin/run.sh <name>`, which only runs the Node scripts of this plugin; nothing else is started except four fixed git calls by prepare.
 
 ## Remove it
 
@@ -140,7 +140,7 @@ Hooks and commands start through one launcher, `sh bin/run <name>`, which only r
 /plugin marketplace remove never-twice
 ```
 
-The reuse records stay in your projects (they are yours); delete `.willgt/decisions/*.reuse.yaml` if you do not want them. The plugin's own data stays in `~/.never-twice`; delete that folder to remove it (see [PRIVACY.md](PRIVACY.md)).
+The reuse records stay in your projects (they are yours); delete `.never-twice/decisions/*.reuse.yaml` (and an old `.willgt/decisions/*.reuse.yaml`) if you do not want them. The plugin's own data stays in `~/.never-twice`; delete that folder to remove it (see [PRIVACY.md](PRIVACY.md)).
 
 ## Using it in your company / forking
 

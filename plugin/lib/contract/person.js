@@ -3,9 +3,10 @@
 
 import { consumePersonNonce, NONCE_REFUSAL } from '../choose/nonce.js';
 import { defaultDataDir } from './env.js';
+import { pickEnv } from '../util/env.js';
 
 /** @returns {null | { code: number, out: string }} null: go on and run the command */
-export function personOnlyGate(cmd, argv, { env = process.env, now = Date.now() } = {}) {
+export function personOnlyGate(cmd, argv, { env = pickEnv(), now = Date.now() } = {}) {
   if (argv[0] !== '--from-command') return null; // the command's own refusal handles this
   return consumePersonNonce(cmd, { dataDir: defaultDataDir(env), now, env }).ok ? null : { code: 1, out: NONCE_REFUSAL };
 }

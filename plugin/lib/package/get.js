@@ -14,7 +14,7 @@ import { loadShelf } from '../shelf/load.js';
 import { readBytes, siblingOf, TransportError, FETCH_TIMEOUT_MS } from '../shelf/transport.js';
 import { validateFileSet, describeErrors } from './validate.js';
 
-export const DEFAULT_DIR = path.join('.willgt', 'packages');
+export const DEFAULT_DIR = path.join('.never-twice', 'packages');
 
 const result = (status, message, extra = {}) => ({ ok: status === 'placed', status, message, ...extra });
 
@@ -51,7 +51,7 @@ function realOfExistingAncestor(p) {
 }
 
 /**
- * The destination: a path the person chooses (default `.willgt/packages/<id>/`), inside the project folder only.
+ * The destination: a path the person chooses (default `.never-twice/packages/<id>/`), inside the project folder only.
  * @returns {{ ok: true, abs: string, rel: string } | { ok: false, message: string }}
  */
 export function resolveDestination({ projectDir, id, destDir }) {
@@ -61,7 +61,7 @@ export function resolveDestination({ projectDir, id, destDir }) {
   const abs = path.resolve(root, given);
   if (!inside(root, abs)) return { ok: false, message: 'the path is outside the project folder; a package is placed inside the project only' };
   const rel = path.relative(root, abs).split(path.sep).join('/');
-  if (rel === '.git' || rel.startsWith('.git/') || rel === '.willgt/decisions' || rel.startsWith('.willgt/decisions/')) {
+  if (rel === '.git' || rel.startsWith('.git/') || rel === '.willgt/decisions' /* the older records folder */ || rel.startsWith('.willgt/decisions/') || rel === '.never-twice/decisions' || rel.startsWith('.never-twice/decisions/')) {
     return { ok: false, message: `${rel} is not a place for a package (it holds the project's own records)` };
   }
   // a link inside the project must not lead out of it

@@ -1,0 +1,1 @@
+Thank you. This repository is published from a private source and pull requests are not merged for now. Please open an issue describing the change; if we accept it, WillGT adds it with credit if you agree, under the DCO. Security reports: see SECURITY.md.

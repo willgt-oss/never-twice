@@ -1,17 +1,18 @@
 // The reuse guard (the adapter's hook calls this): did a check run for the current feature? It looks at nothing else.
 //   report   (the default; also what any other value in the setting means) allow, add a reminder to run the check; the line REUSE_WOULD_REFUSE is printed and appended to the guard log.
 //   enforce  deny until a check has run or the person has typed /never-twice:override <reason>; the line REUSE_REFUSED is logged.
-// The setting is the project's (`.willgt/never-twice.json`, key reuse_guard); the plugin does not read any other switch.
+// The setting is the project's (`.never-twice/project-settings.json`, key reuse_guard; the older `.willgt/never-twice.json` is read too); the plugin does not read any other switch.
 // Only the edit tools are looked at; a change made by a shell command is not (the person reviews the record in version control).
 
 import fs from 'node:fs';
+import { pickEnv } from '../util/env.js';
 import path from 'node:path';
 import { recordPath } from '../reuserecord/writer.js';
 import { defaultDataDir } from './env.js';
 import { findProjectDir, outermostWillgt, readGuardMode, currentFeature, currentRecordDir, guardLine, appendGuardLog, realDir, realNearest } from './guardstate.js';
 
 export const GUARD_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
-export const REMINDER = 'NeverTwice: no reuse check has run for this feature. Run the check before you write code: sh "${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/bin/run" check "<one-line need>".';
+export const REMINDER = 'NeverTwice: no reuse check has run for this feature. Run the check before you write code: sh "${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/bin/run.sh" check "<one-line need>".';
 export const ENFORCE_REASON = 'Blocked: no reuse check has run for this feature. Run the check first, or ask the developer to type /never-twice:override <reason> themselves.';
 
 /** @returns {'checked'|'overridden'|'none'} for the project's current feature */
@@ -33,7 +34,7 @@ export function featureStatus(dataDir, projectDir) {
  * @param {{ cwd?: string, env?: object, now?: number }} [ctx]
  * @returns {{ deny: boolean, reason?: string, context?: string, line?: string }}
  */
-export function guardDecision(input, { cwd = process.cwd(), env = process.env, now = Date.now() } = {}) {
+export function guardDecision(input, { cwd = process.cwd(), env = pickEnv(), now = Date.now() } = {}) {
   const name = input && typeof input.tool_name === 'string' ? input.tool_name : '';
   if (!GUARD_TOOLS.includes(name)) return { deny: false };
   const ti = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input : {};
@@ -46,7 +47,7 @@ export function guardDecision(input, { cwd = process.cwd(), env = process.env, n
   // only the files of this project (not the record folder, which the path guard handles)
   const rel = path.relative(projectDir, realNearest(targetAbs));
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return { deny: false };
-  if (rel.split(path.sep)[0] === '.willgt') return { deny: false };
+  if (['.willgt', '.never-twice'].includes(rel.split(path.sep)[0])) return { deny: false };
   const dataDir = defaultDataDir(env);
   const st = featureStatus(dataDir, projectDir);
   if (st.status !== 'none') return { deny: false };

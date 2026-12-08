@@ -1,4 +1,4 @@
-// recordChoice: write the developer's choice into the feature's reuse record (`.willgt/decisions/<feature_id>.reuse.yaml`).
+// recordChoice: write the developer's choice into the feature's reuse record (`.never-twice/decisions/<feature_id>.reuse.yaml`).
 // Called only from the developer's slash command. The record format and its writer are in lib/reuserecord.
 //
 // parseScan reads the OLD flat file (`.never-twice/reuse-scan.yaml`, rows of capability / candidate / decision / reason /

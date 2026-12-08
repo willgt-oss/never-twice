@@ -5,11 +5,11 @@ plugin code. Load plugin code afterwards with a dynamic `await import(...)`. Cop
 
 ```js
 const nodeVer = process.versions.node.split('.').map(Number);
-if (nodeVer[0] < 14 || (nodeVer[0] === 14 && nodeVer[1] < 17)) {
-  console.log('NeverTwice needs Node 14.17 or newer: install it from nodejs.org'); process.exit(1);
+if (nodeVer[0] < 22) {
+  console.log('NeverTwice needs Node 22 or newer: install it from nodejs.org'); process.exit(1);
 }
 ```
 
-The launcher `run` prints the same single line (and exits 1) when Node is missing or older than 14.17.
-The test `tests/runtime/node-floor.test.js` runs every script here under a stubbed `process.versions` and fails if a
-script lacks the check, has a different message, or runs anything before it.
+The launcher `run.sh` prints the same single line (and exits 1) when Node is missing, and runs `node-check.cjs` (a plain CommonJS file
+that any Node can read) before every script, so an older Node gets the same line. The test `plugin-tests/runtime/node-floor.test.js` runs
+every script here under a stubbed `process.versions` and fails if a script lacks the check, has a different message, or runs anything before it.

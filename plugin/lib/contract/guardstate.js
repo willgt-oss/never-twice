@@ -1,13 +1,15 @@
 // What the reuse guard reads and writes: the project's setting, the data folder's note of the current feature, and the guard log.
 // Local files only. The setting is edited by the person; the note is written by the start call and by the person's override.
-//   <project>/.willgt/never-twice.json   { "reuse_guard": "report" | "enforce" }   default report (any other value is report)
+//   <project>/.never-twice/project-settings.json   { "reuse_guard": "report" | "enforce" }   default report (any other value is report)
+//   (an older <project>/.willgt/never-twice.json is read too and moved once; this is NOT the home file ~/.never-twice/settings.json)
 //   <data>/guard-state.json              { version: 1, projects: { <project folder>: { featureId, at } } }
 //   <data>/reuse-guard.log               one line per would-refuse or refusal
 
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SETTINGS_FILE = path.join('.willgt', 'never-twice.json');
+import { readSettings, SETTINGS_REL } from './projectfiles.js';
+export const SETTINGS_FILE = SETTINGS_REL;
 // The guard has two states: report and enforce. Any other value in the setting is read as report.
 export const MODES = ['report', 'enforce'];
 export const DEFAULT_MODE = 'report';
@@ -40,13 +42,18 @@ export function realNearest(p) {
   }
 }
 
-/** The OUTERMOST folder at or above `start` that holds a `.willgt` folder, or null (a nested one never takes over). */
+/** The OUTERMOST folder at or above `start` that holds a `.willgt` folder or a `.never-twice/decisions` folder (the record folder), or null (a nested one never takes over). */
 export function outermostWillgt(start) {
   let cur = realNearest(start);
   let found = null;
   for (;;) {
     try {
       if (fs.statSync(path.join(cur, '.willgt')).isDirectory()) found = cur;
+    } catch {
+      /* keep climbing */
+    }
+    try {
+      if (fs.statSync(path.join(cur, '.never-twice', 'decisions')).isDirectory()) found = cur;
     } catch {
       /* keep climbing */
     }
@@ -64,13 +71,13 @@ export function findProjectDir(cwd) {
 /** The setting: { mode, unsupported } where unsupported is the value that was not usable (for example "off"), or null. */
 export function readGuardSetting(projectDir) {
   try {
-    const file = path.join(projectDir, SETTINGS_FILE);
-    if (fs.statSync(file).size > MAX_BYTES) return { mode: DEFAULT_MODE, unsupported: null };
-    const v = JSON.parse(fs.readFileSync(file, 'utf8')).reuse_guard;
-    if (v === undefined) return { mode: DEFAULT_MODE, unsupported: null };
-    return MODES.includes(v) ? { mode: v, unsupported: null } : { mode: DEFAULT_MODE, unsupported: typeof v === 'string' ? v.slice(0, 40) : 'unknown' };
+    const s = readSettings(projectDir);
+    if (!s.bytes) return { mode: DEFAULT_MODE, unsupported: null, note: null };
+    const v = JSON.parse(s.bytes.toString('utf8')).reuse_guard;
+    if (v === undefined) return { mode: DEFAULT_MODE, unsupported: null, note: s.note };
+    return MODES.includes(v) ? { mode: v, unsupported: null, note: s.note } : { mode: DEFAULT_MODE, unsupported: typeof v === 'string' ? v.slice(0, 40) : 'unknown', note: s.note };
   } catch {
-    return { mode: DEFAULT_MODE, unsupported: null };
+    return { mode: DEFAULT_MODE, unsupported: null, note: null };
   }
 }
 
@@ -98,7 +105,7 @@ export function currentFeature(dataDir, projectDir) {
   return p && typeof p.featureId === 'string' ? p.featureId : null;
 }
 
-/** The folder whose .willgt/decisions holds the current feature's record (where the check ran), or null. */
+/** The folder whose .never-twice/decisions (or the older .willgt/decisions) holds the current feature's record (where the check ran), or null. */
 export function currentRecordDir(dataDir, projectDir) {
   const p = readState(dataDir).projects[realDir(projectDir)];
   return p && typeof p.recordDir === 'string' ? p.recordDir : null;

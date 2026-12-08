@@ -1,7 +1,6 @@
 // Reading one address: the only network code in the plugin (used by the shelf refresh and by the package fetch, nothing else).
-// An address is an http(s) URL, a file:// URL or a local path. The global `fetch` is used when it exists (newer Node versions);
-// otherwise Node's own https/http modules do the same job: up to 3 redirects, a timeout and a size cap. AbortController is used
-// only when it exists. No dependency. A failure is a TransportError whose code says what went wrong:
+// An address is an http(s) URL, a file:// URL or a local path. The global `fetch` is used (it is always there on Node 22);
+// Node's own https/http modules do the same job when no fetch is passed in: up to 3 redirects, a timeout and a size cap. No dependency. A failure is a TransportError whose code says what went wrong:
 //   offline      the host could not be reached, the connection broke or it timed out
 //   http         the server answered with an error status (or too many redirects)
 //   too-large    the answer is bigger than the cap
@@ -117,19 +116,18 @@ function viaNode(url, { timeoutMs, maxBytes, redirects }) {
 }
 
 async function viaFetch(fetchFn, url, { timeoutMs, maxBytes }) {
-  const Ctl = typeof globalThis.AbortController === 'function' ? globalThis.AbortController : null;
-  const ctl = Ctl ? new Ctl() : null;
+  const ctl = new AbortController();
   let timer = null;
   const timeout = new Promise((_, rej) => {
     timer = setTimeout(() => {
-      if (ctl) ctl.abort();
+      ctl.abort();
       rej(new TransportError('offline', 'timed out'));
     }, timeoutMs);
   });
   const work = (async () => {
     let res;
     try {
-      res = await fetchFn(url, ctl ? { signal: ctl.signal, redirect: 'follow' } : { redirect: 'follow' });
+      res = await fetchFn(url, { signal: ctl.signal, redirect: 'follow' });
     } catch (e) {
       throw new TransportError('offline', reasonOf(e));
     }

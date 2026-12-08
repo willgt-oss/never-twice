@@ -3,10 +3,13 @@
 // Developer-only: refuses unless called with --from-command first (the slash command passes it; the hook blocks the AI's shell path).
 
 import fs from 'node:fs';
+import { pickEnv } from '../util/env.js';
 import path from 'node:path';
 import { ALLOWED_EXT, SKIP_DIRS, MAX_FILE_BYTES, MAX_FILES, MAX_DEPTH, isSecretName, isGeneratedName } from '../search/indexer.js';
 import { saveConfig } from '../check/check.js';
 import { defaultDataDir } from './env.js';
+import { findProjectDir } from './guardstate.js';
+import { migrateProject } from './projectfiles.js';
 
 export const SETUP_REFUSAL = 'Refused: choosing what is read is for the developer only. Type /never-twice:setup yourself.';
 export const SETUP_USAGE = 'Usage: /never-twice:setup [folder]   (no folder: the current project folder)';
@@ -90,7 +93,7 @@ export function renderPreview(root, p) {
  * @param {{ env?: object, cwd?: string }} [ctx]
  * @returns {{ code: number, out: string }}
  */
-export function setupCommand(argv, { env = process.env, cwd = process.cwd() } = {}) {
+export function setupCommand(argv, { env = pickEnv(), cwd = process.cwd() } = {}) {
   const args = [...argv];
   if (args.indexOf('--from-command') !== 0) return { code: 3, out: SETUP_REFUSAL };
   args.shift();
@@ -105,5 +108,8 @@ export function setupCommand(argv, { env = process.env, cwd = process.cwd() } = 
   if (!ok) return { code: 1, out: `Not a folder: ${folder}. Nothing was saved.` };
   const preview = previewFolder(folder);
   saveConfig(defaultDataDir(env), [folder]);
-  return { code: 0, out: `${renderPreview(folder, preview)}\n\nSaved. NeverTwice reads this folder when it checks. Run /never-twice:setup <folder> again to change it.` };
+  // the person's own command: also moves the project's reuse records from .willgt/decisions to .never-twice/decisions, once
+  const moved = migrateProject(findProjectDir(cwd));
+  const note = moved.lines.length ? `\n\n${moved.lines.join('\n')}` : '';
+  return { code: 0, out: `${renderPreview(folder, preview)}\n\nSaved. NeverTwice reads this folder when it checks. Run /never-twice:setup <folder> again to change it.${note}` };
 }

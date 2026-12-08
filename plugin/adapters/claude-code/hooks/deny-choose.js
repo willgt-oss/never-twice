@@ -4,11 +4,11 @@
 // folder and the event log, and, by the project's reuse_guard setting (off, report, enforce), an edit with no check run.
 // Reads the hook input from stdin. Fails closed: input that cannot be read is denied. Calls only the contract.
 const nodeVer = process.versions.node.split('.').map(Number);
-if (nodeVer[0] < 14 || (nodeVer[0] === 14 && nodeVer[1] < 17)) {
-  process.stderr.write('Blocked: NeverTwice needs Node 14.17 or newer to guard this tool call: install it from nodejs.org\n'); process.exit(2); // exit 2 blocks; exit 1 would let the call through
+if (nodeVer[0] < 22) {
+  process.stderr.write('Blocked: NeverTwice needs Node 22 or newer to guard this tool call: install it from nodejs.org\n'); process.exit(2); // exit 2 blocks; exit 1 would let the call through
 }
 import fs from 'node:fs';
-const { checkBashCommand, checkToolCall, guardDecision, nowFrom } = await import('../../../lib/contract/index.js');
+const { checkBashCommand, checkToolCall, guardDecision, nowFrom, pickEnv } = await import('../../../lib/contract/index.js');
 
 const MAX_STDIN = 1024 * 1024;
 
@@ -45,9 +45,9 @@ try {
 } catch {
   deny('Blocked: the NeverTwice guard could not read this tool call.');
 }
-const verdict = checkToolCall(input, { cwd: process.cwd(), env: process.env, bashDeny: checkBashCommand });
+const verdict = checkToolCall(input, { cwd: process.cwd(), env: pickEnv(), bashDeny: checkBashCommand });
 if (verdict.deny) deny(verdict.reason);
-const guard = guardDecision(input, { cwd: process.cwd(), env: process.env, now: nowFrom(process.env) });
+const guard = guardDecision(input, { cwd: process.cwd(), env: pickEnv(), now: nowFrom(pickEnv()) });
 if (guard.deny) deny(guard.reason);
 if (guard.context) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: guard.context } }));
 process.exit(0);

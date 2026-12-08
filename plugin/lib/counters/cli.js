@@ -5,6 +5,7 @@
 //   /never-twice:optin status               show both settings and the local counters
 
 import { defaultDataDir } from '../check/cli.js';
+import { pickEnv } from '../util/env.js';
 import { loadSettings, setOptIn, kindFromWord } from './settings.js';
 import { preview } from './payload.js';
 import { loadCounters, summarize, renderCounters } from './counters.js';
@@ -12,7 +13,7 @@ import { loadCounters, summarize, renderCounters } from './counters.js';
 export const REFUSAL = 'Refused: opt-in settings are for the developer only. Type /never-twice:optin yourself.';
 export const USAGE = 'Usage: /never-twice:optin counters on|off | reports on|off | preview counters|reports | status';
 
-export function main(argv, { env = process.env } = {}) {
+export function main(argv, { env = pickEnv() } = {}) {
   if (argv[0] !== '--from-command') return { code: 3, out: REFUSAL };
   const [a, b, ...extra] = argv.slice(1);
   const dataDir = defaultDataDir(env);

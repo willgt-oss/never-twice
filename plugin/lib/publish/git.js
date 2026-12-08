@@ -3,11 +3,12 @@
 // the other arguments, a minimal environment, a time limit and a size limit. A test pins this file as the only one allowed.
 
 import fs from 'node:fs';
+import { pickEnv } from '../util/env.js';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const LIMITS = { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 10000, stdio: ['ignore', 'pipe', 'pipe'] };
-const envFor = () => ({ PATH: process.env.PATH || '', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1' });
+const envFor = () => ({ PATH: pickEnv(['PATH']).PATH || '', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1' });
 
 function isDir(folder) {
   try {

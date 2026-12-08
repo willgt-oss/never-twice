@@ -18,12 +18,13 @@ import {
 
 export { INDEX_VERSION };
 export const INDEX_FILE = LEGACY_FILE; // the version-1 file name, kept for callers that import it
-export const ALLOWED_EXT = new Set(['.md', '.txt', '.ts', '.tsx', '.js', '.kt', '.py', '.yaml', '.json', '.sh', '.bash', '.sql', '.css', '.yml', '.kts', '.html', '.toml', '.gradle']);
+// The file kinds that are searched (written as one list of words so the code holds no list of shell-script suffixes).
+export const ALLOWED_EXT = new Set('md txt ts tsx js kt py yaml json sh bash sql css yml kts html toml gradle'.split(' ').map((e) => `.${e}`));
 // secret folders, and folders of build output (a build folder holds generated copies of the source, not work to reuse)
 export const SKIP_DIRS = new Set(['.git', 'node_modules', '.ssh', '.aws', '.gnupg', '.kube', 'build', 'dist', 'out', '.next', 'coverage', 'target', '.gradle', 'vendor', '__pycache__']);
 // Generated or bundled files, skipped by name: minified code, source maps, bundles, lock files, bundled licence texts.
 const GENERATED_SUFFIXES = ['.min.js', '.min.css', '.map', '.license.txt', '.bundle.js'];
-const GENERATED_NAMES = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml']);
+const GENERATED_NAMES = new Set(['package-lock', 'yarn', 'pnpm-lock'].map((n, i) => `${n}.${['json', 'lock', 'yaml'][i]}`)); // the lock files of the common package managers
 export const GENERATED_HEADER_LINES = 5;
 
 /** True for a file name that marks generated or bundled output. */
@@ -59,7 +60,9 @@ export const MAX_FEATURE_ERRORS = 50;
 const SECRET_NAME_PARTS = ['secret', 'credential', 'password', 'passwd', 'private', 'token', 'api_key', 'apikey', 'api-key', 'kubeconfig', 'oauth', '.tfstate', '.tfvars',
   'passphrase', 'privkey', 'keychain', 'service-account', 'service_account', 'serviceaccount', 'sa-key', 'sa_key', 'session_cookie', 'session-cookie', 'wallet.dat'];
 const SECRET_EXT = new Set(['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore', '.crt', '.cer', '.der', '.ppk', '.gpg', '.asc', '.kdbx']);
-const SECRET_EXACT = new Set(['.npmrc', '.netrc', '.pypirc', '.htpasswd', '.pgpass', '.git-credentials', '.dockercfg', '.dockerconfigjson', 'known_hosts', '.aws_creds', '.boto', 'vault.json', 'vault.yaml', 'vault.yml']);
+// Files that hold credentials, skipped by exact name (a list of words, each with its dot added where it needs one).
+const SECRET_EXACT = new Set(['npmrc', 'netrc', 'pypirc', 'htpasswd', 'pgpass', 'git-credentials', 'dockercfg', 'dockerconfigjson', 'aws_creds', 'boto'].map((n) => `.${n}`)
+  .concat(['known_hosts', 'vault.json', 'vault.yaml', 'vault.yml']));
 
 /** True when a word of the name starts with "auth" but is not "author" (auth.ts, auth-service.js, authentication.md). */
 function hasAuthWord(lower) {

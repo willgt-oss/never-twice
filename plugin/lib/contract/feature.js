@@ -18,6 +18,7 @@ import { saveCurrentFeature, readGuardSetting, findProjectDir, unsupportedLine }
 import { recordChoice, ChooseError } from '../choose/record.js';
 import { createRecord, finalizeCapability, parseEntries, recordPath, defaultFeatureId, isKebab, slug, RecordError } from '../reuserecord/index.js';
 import { migrateFlatScan } from '../reuserecord/migrate.js';
+import { migrateProject } from './projectfiles.js';
 import { saveLastCheck } from '../choose/lastcheck.js';
 import { saveFeatureData, loadFeatureData } from './store.js';
 
@@ -77,10 +78,12 @@ export function startFeature({ description, projectDir, dataDir, now = Date.now(
   const id = featureId || openFeatureId(projectDir, defaultFeatureId(need, now));
   if (!isKebab(id)) return { ok: false, error: 'bad feature id', text: 'The feature id must be lowercase letters, digits and single dashes.' };
 
+  const moved = migrateProject(projectDir); // the first write of a project: the old records and settings move once
   buildIndex({ folders: config.folders, dataDir });
   const result = runCheck({ need, config, dataDir, now, shelf, capabilityIds, projectDir, featureId: id });
   for (const h of result.hits) if (h.source === 'own') h.where = displayPath(h.ref, projectDir, config.folders); // shown as a project-relative path, not the full local path
-  if (result.error) return { ok: false, error: result.error, text: renderCheck(result) };
+  const movedText = moved.lines.length ? `\n\n${moved.lines.join('\n')}` : ''; // what a move or an ignored old record said must reach the person on every way out
+  if (result.error) return { ok: false, error: result.error, text: `${renderCheck(result)}${movedText}` };
 
   saveLastCheck(dataDir, result, now, { featureId: id, projectDir }); // the list the developer will choose from; not a decision
   saveFeatureData(dataDir, id, { need: result.need, hits: result.hits, projectDir, now, capabilityIds: result.capabilityIds });
@@ -98,7 +101,7 @@ export function startFeature({ description, projectDir, dataDir, now = Date.now(
     try {
       createRecord({ projectDir, featureId: id, need: result.need, hits: result.hits, now, capabilityIds: result.capabilityIds });
     } catch (e) {
-      if (e instanceof RecordError) return { ok: false, error: e.message, text: `${renderCheck(result)}\n\nThe reuse record could not be created: ${e.message}` };
+      if (e instanceof RecordError) return { ok: false, error: e.message, text: `${renderCheck(result)}\n\nThe reuse record could not be created: ${e.message}${movedText}` };
       throw e;
     }
   }
@@ -111,6 +114,8 @@ export function startFeature({ description, projectDir, dataDir, now = Date.now(
     `Feature id: ${id}`,
     `Reuse record: ${file} (${kept ? 'a choice is already recorded for this need' : 'no choice recorded yet'})`,
     ...(setting.unsupported ? [unsupportedLine(setting.unsupported)] : []),
+    ...(setting.note ? [setting.note] : []),
+    ...(moved.lines.length ? ['', ...moved.lines] : []),
   ].join('\n');
   return { ok: true, featureId: id, need: result.need, hits: result.hits, nothingFound: result.nothingFound, capabilityIds: result.capabilityIds, recordPath: file, text: `${renderCheck(result)}${footer}`, result };
 }
@@ -123,8 +128,8 @@ export function applyChoice({ featureId, projectDir, dataDir, outcome, index, wh
   if (!OUTCOMES.has(outcome)) return { ok: false, error: 'choice must be reuse, adapt or build' };
   const id = featureId;
   const data = id ? loadFeatureData(dataDir, id) : null;
-  if (!data) return { ok: false, error: 'There is no check to choose from yet. Run the check first (the AI runs it when you start a feature), then choose.' };
-  const notes = [];
+  const notes = [...migrateProject(projectDir).lines]; // the first call that touches the project moves the older files and says what it ignored, whatever the call then does
+  if (!data) return { ok: false, error: ['There is no check to choose from yet. Run the check first (the AI runs it when you start a feature), then choose.', ...notes].join('\n') };
   const mig = migrateFlatScan({ projectDir, now });
   if (mig.migrated) notes.push(`Your old .never-twice/reuse-scan.yaml was moved into ${mig.path} (${mig.capabilities} capabilit${mig.capabilities === 1 ? 'y' : 'ies'}); the old file is kept as reuse-scan.yaml.migrated.`);
   else if (mig.reason) notes.push(`Note: ${mig.reason}.`);
@@ -132,7 +137,7 @@ export function applyChoice({ featureId, projectDir, dataDir, outcome, index, wh
   try {
     done = recordChoice({ projectDir, need: data.need, hits: data.hits, choice: outcome, index, featureId: id, why, now });
   } catch (e) {
-    if (e instanceof ChooseError) return { ok: false, error: e.message };
+    if (e instanceof ChooseError) return { ok: false, error: notes.length ? `${e.message}\n${notes.join('\n')}` : e.message };
     throw e;
   }
   const hit = outcome === 'build' ? null : data.hits[index - 1];
@@ -170,8 +175,11 @@ function receiptHit(h) {
  * @returns {{ ok: true, featureId, outcome, receipt, receiptText, recordPath, publishOffer: null, text } | { ok: false, error: string, text: string }}
  */
 export function endFeature({ featureId, projectDir, dataDir, now = Date.now(), actorType = 'tool' }) {
-  const refuse = (error) => ({ ok: false, error, text: `NeverTwice end: ${error}` });
+  let movedLines = [];
+  const refuse = (error) => ({ ok: false, error, text: `NeverTwice end: ${error}${movedLines.length ? `\n\n${movedLines.join('\n')}` : ''}` });
   if (!isKebab(featureId)) return refuse('give the feature id the check printed');
+  const movedAtEnd = migrateProject(projectDir);
+  movedLines = movedAtEnd.lines; // said on every way out of this call, the refusals too
   const file = recordPath(projectDir, featureId);
   let text;
   try {
@@ -217,5 +225,6 @@ export function endFeature({ featureId, projectDir, dataDir, now = Date.now(), a
     lines.push('', renderReceipt(fromLog || receipt));
     if (outbox({ dataDir, event: 'reuse', receipt }).length > 0) lines.push('', 'You turned sharing on, but sending does not exist in this version: nothing was sent.');
   }
+  if (movedAtEnd.lines.length) lines.push('', ...movedAtEnd.lines);
   return { ok: true, featureId, outcome: chosen.outcome, receipt, recordPath: file, publishOffer: null, text: lines.join('\n') };
 }

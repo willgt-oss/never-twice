@@ -11,9 +11,15 @@ export function frontmatter(text) {
   const out = {};
   for (let i = 1; i < lines.length && lines[i] !== '---'; i++) {
     const at = lines[i].indexOf(':');
-    if (at > 0) out[lines[i].slice(0, at).trim()] = lines[i].slice(at + 1).trim();
+    if (at > 0) out[lines[i].slice(0, at).trim()] = unquote(lines[i].slice(at + 1).trim());
   }
   return out;
+}
+
+/** A front matter value: plain text as it is, or "double quoted" text with \" and \\ unescaped (the plain form the directory asks for). */
+function unquote(v) {
+  if (v.length >= 2 && v[0] === '"' && v[v.length - 1] === '"') return v.slice(1, -1).replace(/\\(["\\])/g, '$1');
+  return v;
 }
 
 const listMd = (dir) => {

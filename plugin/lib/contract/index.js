@@ -8,6 +8,7 @@ export { applyOverride } from './override.js';
 export { guardDecision, featureStatus, REMINDER, ENFORCE_REASON } from './guard.js';
 export { readGuardMode, readGuardSetting, unsupportedLine, findProjectDir, MODES, DEFAULT_MODE, SETTINGS_FILE, GUARD_LOG } from './guardstate.js';
 export { defaultDataDir, nowFrom } from './env.js';
+export { pickEnv } from '../util/env.js';
 export { personOnlyGate } from './person.js';
 export { consumePersonNonce, issueNonce, commandFromPrompt, PERSON_COMMANDS, NONCE_REFUSAL, nonceFile } from '../choose/nonce.js';
 export { checkBashCommand, normalize, DENY_REASON } from '../choose/guard.js';

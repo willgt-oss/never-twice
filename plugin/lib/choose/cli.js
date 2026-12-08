@@ -7,6 +7,7 @@
 
 import path from 'node:path';
 import { defaultDataDir } from '../contract/env.js';
+import { pickEnv } from '../util/env.js';
 import { applyChoice } from '../contract/feature.js';
 import { loadLastCheck } from './lastcheck.js';
 import { CHOICES } from './record.js';
@@ -20,7 +21,7 @@ export const USAGE = 'Usage: /never-twice:choose reuse <n> | adapt <n> [--why <w
  * @param {{ env?: object, cwd?: string, now?: number }} [ctx]
  * @returns {{ code: number, out: string }}
  */
-export function main(argv, { env = process.env, cwd = process.cwd(), now = Date.now() } = {}) {
+export function main(argv, { env = pickEnv(), cwd = process.cwd(), now = Date.now() } = {}) {
   let args = [...argv];
   if (args.indexOf('--from-command') !== 0) return { code: 3, out: REFUSAL }; // must be the first argument, exactly as the slash command writes it
   args = args.slice(1);

@@ -17,6 +17,8 @@ export const MAX_COMMAND_CHARS = 200000;
 const NEEDLES = ['choose.js', 'never-twice choose', 'never-twice:choose', 'never-twice/choose', 'lib/choose', 'recordchoice', 'applychoice', 'writechoice',
   // the launcher form: sh .../bin/run choose|share|optin
   'bin/run choose', 'bin/run share', 'bin/run optin', 'run choose', 'run share', 'run optin', 'run refresh',
+  // the launcher is bin/run.sh (it was bin/run: both forms stay denied)
+  'bin/run.sh choose', 'bin/run.sh share', 'bin/run.sh optin', 'run.sh choose', 'run.sh share', 'run.sh optin', 'run.sh refresh',
   // the flag only the developer's typed command passes, and the other ways to reach the same code (a relative path after cd, an import)
   '--from-command', 'choose/cli', 'lib/contract', 'choosecommand', 'sharecommand', 'optincommand', 'refreshcommand',
   'refresh.js', 'never-twice refresh', 'never-twice:refresh', 'never-twice/refresh', 'refreshshelf',
@@ -29,19 +31,25 @@ const NEEDLES_NEW = ['bin/get.js', 'bin/setup.js', 'bin/prepare.js', 'bin/overri
   'never-twice:get', 'never-twice:setup', 'never-twice:prepare', 'never-twice:override',
   'never-twice/get', 'never-twice/setup', 'never-twice/prepare', 'never-twice/override',
   'bin/run get', 'bin/run setup', 'bin/run prepare', 'bin/run override',
+  'bin/run.sh get', 'bin/run.sh setup', 'bin/run.sh prepare', 'bin/run.sh override',
   'getcommand', 'setupcommand', 'preparecommand', 'overridecommand', 'applyoverride', 'preparepackage', 'previewfolder', 'lib/package', 'lib/publish'];
 // the launcher called from the folder itself (sh run get ...): the word after "run" must end there
 const RUN_WORDS = ['get', 'setup', 'prepare', 'override'];
 
+// the launcher file is run.sh (it was run): both names are recognised
+const RUN_FILES = ['run ', 'run.sh '];
 function runLauncher(n) {
-  let from = 0;
-  for (;;) {
-    const at = n.indexOf('run ', from);
-    if (at < 0) return false;
-    from = at + 4;
-    if (at > 0 && n[at - 1] !== ' ' && n[at - 1] !== '/') continue; // "run" must be a word of its own
-    for (const w of RUN_WORDS) if (n.startsWith(w, at + 4) && (n.length === at + 4 + w.length || n[at + 4 + w.length] === ' ')) return true;
+  for (const file of RUN_FILES) {
+    let from = 0;
+    for (;;) {
+      const at = n.indexOf(file, from);
+      if (at < 0) break;
+      from = at + file.length;
+      if (at > 0 && n[at - 1] !== ' ' && n[at - 1] !== '/') continue; // "run" must be a word of its own
+      for (const w of RUN_WORDS) if (n.startsWith(w, at + file.length) && (n.length === at + file.length + w.length || n[at + file.length + w.length] === ' ')) return true;
+    }
   }
+  return false;
 }
 
 export const DENY_REASON =

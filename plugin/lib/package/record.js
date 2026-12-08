@@ -6,7 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadLastCheck } from '../choose/lastcheck.js';
-import { recordPath, upsertList, DECISIONS_DIR, RECORD_SUFFIX } from '../reuserecord/writer.js';
+import { recordPath, upsertList } from '../reuserecord/writer.js';
+import { listRecordFiles } from '../reuserecord/folders.js';
 import { scalar, slug, oneLine, isKebab } from '../reuserecord/yaml.js';
 
 const PERMISSIVE = new Set(['mit', 'apache-2.0', 'apache', 'bsd', 'isc', 'unlicense', 'cc0', 'bsd-3-clause', 'bsd-2-clause']);
@@ -19,13 +20,8 @@ function findRecordFile(projectDir, dataDir) {
     const f = recordPath(projectDir, last.featureId);
     if (fs.existsSync(f)) return f;
   }
-  let names = [];
-  try {
-    names = fs.readdirSync(path.join(projectDir, DECISIONS_DIR)).filter((n) => n.endsWith(RECORD_SUFFIX));
-  } catch {
-    return null;
-  }
-  return names.length === 1 ? path.join(projectDir, DECISIONS_DIR, names[0]) : null;
+  const files = listRecordFiles(projectDir);
+  return files.length === 1 ? files[0].file : null;
 }
 
 /** Set `key: value` inside the oss row at `start` (indent 8 dash line); returns the new lines or null when the row has no such key. */

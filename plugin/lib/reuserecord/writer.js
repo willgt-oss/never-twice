@@ -1,4 +1,4 @@
-// Writer for the reuse record: `.willgt/decisions/<feature_id>.reuse.yaml`, in the shape of the hub's reuse-scan template.
+// Writer for the reuse record: `.never-twice/decisions/<feature_id>.reuse.yaml` (an older `.willgt/decisions/` is read and moved once), in the shape of the hub's reuse-scan template.
 // One file per feature, in two phases:
 //   createRecord  (start of the feature): the need, every hit, no choice recorded (recommendation: pending).
 //   applyChoice   (end of the feature):   the developer's choice for the need (reuse, adapt or build).
@@ -16,13 +16,13 @@ import { meaningful } from '../search/stopwords.js';
 import { locateList, RecordError } from './reader.js';
 import { checkCapabilityIds } from '../capabilities/index.js';
 
-export const DECISIONS_DIR = path.join('.willgt', 'decisions');
-export const RECORD_SUFFIX = '.reuse.yaml';
+import { DECISIONS_DIR, OLD_DECISIONS_DIR, RECORD_SUFFIX, recordFile } from './folders.js';
+export { DECISIONS_DIR, OLD_DECISIONS_DIR, RECORD_SUFFIX };
 const MAX_SEARCH_TERMS = 12;
 const PERMISSIVE = new Set(['mit', 'apache-2.0', 'apache', 'bsd', 'isc', 'unlicense', 'cc0', 'bsd-3-clause', 'bsd-2-clause']);
 const COPYLEFT = new Set(['gpl', 'gpl-3.0', 'gpl-2.0', 'agpl', 'agpl-3.0', 'lgpl', 'lgpl-3.0', 'mpl', 'mpl-2.0']);
 
-export const recordPath = (projectDir, featureId) => path.join(projectDir, DECISIONS_DIR, `${featureId}${RECORD_SUFFIX}`);
+export const recordPath = (projectDir, featureId) => recordFile(projectDir, featureId);
 
 export function defaultFeatureId(need, now) {
   return `${slug(need, 40) || 'feature'}-${new Date(now).toISOString().slice(0, 10)}`;
