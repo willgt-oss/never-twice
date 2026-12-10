@@ -1,6 +1,6 @@
 {
   "name": "never-twice",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Check your own past work before you build something again. A free, local reuse check for your AI session: nothing leaves your machine.",
   "author": {
     "name": "WillGT"

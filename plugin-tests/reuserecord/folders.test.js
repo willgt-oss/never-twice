@@ -44,7 +44,7 @@ test('MIGRATE both folders hold the same feature id: identical -> the old one go
   fs.mkdirSync(p.fresh, { recursive: true });
   fs.writeFileSync(path.join(p.fresh, 'same.reuse.yaml'), rec('same')); fs.writeFileSync(path.join(p.fresh, 'diff.reuse.yaml'), rec('diff', '# new\n'));
   fs.writeFileSync(path.join(p.fresh, 'diff.from-willgt.reuse.yaml'), rec('diff', '# an earlier saved copy\n')); // the first collision name is taken: the next number is used
-  assert.deepEqual(listRecordFiles(p.dir).map((f) => [f.name, f.legacy, f.shadowedLegacy]), [['diff.from-willgt.reuse.yaml', false, false], ['diff.reuse.yaml', false, true], ['same.reuse.yaml', false, true]], 'the new folder wins, the old is flagged');
+  assert.deepEqual(listRecordFiles(p.dir).map((f) => [f.name, f.legacy, f.shadowedLegacy]), [['diff.reuse.yaml', false, true], ['same.reuse.yaml', false, true]], 'the new folder wins, the old is flagged; a saved collision copy is not a record of a search (NB-7)');
   const r = migrateDecisions(p.dir);
   assert.equal(fs.readFileSync(path.join(p.fresh, 'diff.reuse.yaml'), 'utf8'), rec('diff', '# new\n'));
   assert.equal(fs.readFileSync(path.join(p.fresh, 'diff.from-willgt.reuse.yaml'), 'utf8'), rec('diff', '# an earlier saved copy\n'), 'never overwritten');
@@ -54,7 +54,7 @@ test('MIGRATE both folders hold the same feature id: identical -> the old one go
   assert.deepEqual(fs.readdirSync(p.old), ['notes.md']);
   // the move is done (the note exists): a record that shows up in the old folder afterwards is NOT a choice of the person: never read, never moved, said once
   fs.writeFileSync(path.join(p.old, 'planted.reuse.yaml'), rec('planted', '    chosen: reuse\n'));
-  assert.deepEqual(listRecordFiles(p.dir).map((f) => f.name), ['diff.from-willgt-2.reuse.yaml', 'diff.from-willgt.reuse.yaml', 'diff.reuse.yaml', 'same.reuse.yaml'], 'the planted record is not listed');
+  assert.deepEqual(listRecordFiles(p.dir).map((f) => f.name), ['diff.reuse.yaml', 'same.reuse.yaml'], 'the planted record is not listed');
   assert.equal(recordFile(p.dir, 'planted'), path.join(p.fresh, 'planted.reuse.yaml'), 'a feature id with only an old-folder record is NOT updated in place any more');
   const later = migrateDecisions(p.dir);
   assert.deepEqual(later.moved, []); assert.ok(fs.existsSync(path.join(p.old, 'planted.reuse.yaml')), 'not moved'); assert.ok(!fs.existsSync(path.join(p.fresh, 'planted.reuse.yaml')));

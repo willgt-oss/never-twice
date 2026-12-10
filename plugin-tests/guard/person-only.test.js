@@ -182,13 +182,13 @@ test('with a protected name on the line any program outside the read-only list i
   const allowed = [
     'cat .never-twice/decisions/a.reuse.yaml', 'ls .willgt', 'ls -la .never-twice/decisions', 'head -5 .never-twice/decisions/a.reuse.yaml | grep id', 'grep -rn need .never-twice/decisions', 'wc -l .never-twice/decisions/a.reuse.yaml',
     'git status', 'git add .never-twice/decisions/a.reuse.yaml', 'git commit -m "record" .willgt', 'git diff -- .willgt', 'git log -- .willgt', 'git show HEAD:.willgt/never-twice.json', 'git rev-parse HEAD', 'git ls-files .willgt', 'git blame .willgt/never-twice.json',
-    'echo .willgt', 'diff .willgt/a .willgt/b', 'find .willgt -name "*.yaml"', 'stat .willgt', 'file .willgt/x',
+    'echo .willgt', 'sed -n p .willgt/a', 'sed -n 1,3p .never-twice/decisions/a.reuse.yaml', 'diff .willgt/a .willgt/b', 'find .willgt -name "*.yaml"', 'stat .willgt', 'file .willgt/x',
     'sh "$CLAUDE_PLUGIN_ROOT/adapters/claude-code/bin/run" check "retry with .willgt"', 'sh bin/run end --feature-id a-b',
     CU + ' -s https://example.com', 'node --test', 'cp a b', 'mkdir -p out', // no protected name on the line: the old rules only
   ];
   for (const c of allowed) assert.equal(w.hook('Bash', { command: c }).status, 0, c);
   // while an older record or setting waits, a shell line that writes and names .willgt is refused whatever the file (the old blanket rule; the file tools are precise: see willgt-folder.test.js)
-  for (const c of ['printf x > .willgt/skills.yaml', 'tee .willgt/x < a', 'mv a .willgt/b', 'mkdir -p sub/.willgt', 'mkdir .willgt', 'touch .willgt/x', 'cd .willgt && printf x > skills.yaml', 'sed -n p .willgt/a', 'awk 1 .willgt/a']) assert.equal(w.hook('Bash', { command: c }).status, 2, c);
+  for (const c of ['printf x > .willgt/skills.yaml', 'tee .willgt/x < a', 'mv a .willgt/b', 'mkdir -p sub/.willgt', 'mkdir .willgt', 'touch .willgt/x', 'cd .willgt && printf x > skills.yaml', 'sed -n w.willgt/a', 'sed s/a/b/ .willgt/a', 'awk 1 .willgt/a']) assert.equal(w.hook('Bash', { command: c }).status, 2, c);
 });
 
 test('the guard takes the project from the target path (the OUTERMOST .willgt): a nested .willgt does not turn enforce off', () => {

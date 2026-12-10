@@ -11,7 +11,8 @@ import os from 'node:os';
 import { pickEnv } from '../util/env.js';
 import path from 'node:path';
 import { defaultDataDir } from '../contract/env.js';
-import { normalize } from './guard.js';
+import { normalize, TYPED_CHOICE_SENTENCE } from './guard.js';
+import { isReadOnlyLine } from './readonly.js';
 import { foldString, foldComponent, foldPath, hasUnexpectedChars } from './fold.js';
 import { recordsMigrated } from '../reuserecord/folders.js';
 import { settingsMigrated } from '../contract/projectfiles.js';
@@ -19,7 +20,7 @@ import { settingsMigrated } from '../contract/projectfiles.js';
 export const WRITE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 // The general text (the typed-command refusals and anything that has no single path); a blocked call gets denyReason(path, what), which names the path.
 export const PATH_DENY_REASON =
-  'Blocked: the reuse records (.never-twice/decisions/), the guard setting, the NeverTwice data folder, the event log and the proof files are changed only by the NeverTwice scripts and by the developer\'s own commands; so are the older .willgt/decisions/*.reuse.yaml records and .willgt/never-twice.json until they are moved. Do not edit them with a tool or a shell command; ask the developer to type /never-twice:choose to change a choice. Other files under .willgt/ (for example skills.yaml) are not blocked.';
+  'Blocked: the reuse records (.never-twice/decisions/), the guard setting, the NeverTwice data folder, the event log and the proof files are changed only by the NeverTwice scripts and by the developer\'s own commands; so are the older .willgt/decisions/*.reuse.yaml records and .willgt/never-twice.json until they are moved. Do not edit them with a tool or a shell command; ask the developer to type /never-twice:choose to change a choice. ' + TYPED_CHOICE_SENTENCE + ' Other files under .willgt/ (for example skills.yaml) are not blocked.';
 
 const MARKER_NAME = '.migrated-from-willgt';
 const CHOICE_SCAN_NAMES = ['reuse-scan.yaml.migrated', 'reuse-scan.yaml'];
@@ -318,7 +319,7 @@ function somethingWaitingAround(cwd) {
 }
 // ---- the read-only allowlist: with a protected token on the line, any other program is refused ----------------
 
-const READERS = new Set(['cat', 'ls', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'wc', 'diff', 'cmp', 'stat', 'file']);
+const READERS = new Set(['cat', 'ls', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'wc', 'diff', 'cmp', 'stat', 'file', 'cd', 'pwd']); // cd and pwd only move or print: the next command on the line is judged on its own
 const GIT_OK = new Set(['status', 'diff', 'log', 'show', 'add', 'commit', 'rev-parse', 'ls-files', 'blame']);
 const FIND_WRITES = new Set(['-exec', '-execdir', '-ok', '-okdir', '-delete', '-fprint', '-fprint0', '-fprintf', '-fls']);
 
@@ -329,8 +330,9 @@ function readOnlyCommand(tokens) {
   if (i >= tokens.length) return true;
   const prog = tokens[i].includes('/') ? tokens[i].slice(tokens[i].lastIndexOf('/') + 1) : tokens[i];
   const args = tokens.slice(i + 1);
+  if (prog === 'git' && tokens.slice(0, i).some((t) => t.startsWith('git_'))) return false; // GIT_DIR=x git add <record>: another repository or index
   if (READERS.has(prog)) {
-    if (prog === 'rg' && args.some((a) => a.startsWith('--pre'))) return false; // runs a program
+    if (prog === 'rg' && args.some((a) => a.startsWith('--pre') || a.startsWith('--hostname'))) return false; // runs a program
     if (prog === 'file' && args.some((a) => a === '-c' || a === '-C')) return false; // writes a compiled file
     return true;
   }
@@ -339,7 +341,7 @@ function readOnlyCommand(tokens) {
   if (prog === 'git') {
     let k = 0;
     while (k < args.length && args[k].startsWith('-')) {
-      if (args[k] === '-c' || args[k].startsWith('--exec-path') || args[k].startsWith('--git-dir') || args[k].startsWith('--work-tree') || args[k].startsWith('--namespace')) return false;
+      if (args[k] === '-c' || args[k].startsWith('--config-env') || args[k].startsWith('--exec-path') || args[k].startsWith('--git-dir') || args[k].startsWith('--work-tree') || args[k].startsWith('--namespace')) return false;
       k += args[k] === '-C' ? 2 : 1;
     }
     return GIT_OK.has(args[k]) && !args.some((a) => a.startsWith('--output'));
@@ -396,6 +398,79 @@ function shellPending(command, normalized, cwd) {
   }
   return false;
 }
+/** The folders a line moves into with cd or pushd (each resolved from the one before, the first from the working folder): `cd /abs/project && rm -rf .willgt` run from outside the
+ *  project judges `.willgt` against /abs/project, not against the working folder. Over-approximate on purpose (any cd on the line counts for every command on it). The
+ *  text is read as it is written (quotes and backslashes removed, case kept): a file system that is case sensitive does not find a lower-cased copy of a real path. */
+function cdFolders(command, cwd) {
+  const out = []; const raws = [];
+  let at = path.resolve(cwd);
+  const raw = command.replace(/["'\\`^]/g, '').replace(/[\r\n]+/g, ';');
+  for (const part of raw.split(/[;&|()]+/)) {
+    const words = part.trim().split(/\s+/).filter(Boolean);
+    let i = 0;
+    while (i < words.length && (words[i] === 'builtin' || words[i] === 'command')) i++;
+    if (words[i] !== 'cd' && words[i] !== 'pushd') continue;
+    const args = words.slice(i + 1).filter((w) => w !== '--' && !(w.startsWith('-') && w.length <= 3));
+    let target = args.length ? args[args.length - 1] : '~';
+    if (target === '~' || target.startsWith('~/')) target = path.join(os.homedir(), target.slice(1));
+    if (target.includes('$')) continue; // a variable: cannot be resolved here (the rest of the line is judged as before)
+    at = path.resolve(at, target);
+    out.push(at);
+    raws.push(target);
+  }
+  out.raws = raws;
+  return out;
+}
+// ---- git commands that can rewrite a record (0.2.1, CEO ruling 2026-12-08) -------------------------------------------------------------------
+// `git add <record>` and a plain `git commit` stay allowed (they cannot change the content). While a reuse record exists in the project, `git apply`, `git am`,
+// `git stash pop` and `git stash apply` are refused (they can overwrite it); the person runs them in a terminal. The targeted refusals below (checkout, restore,
+// reset, mv, rm naming a protected path) are unchanged. NOT refused: the bare everyday forms `git reset --hard`, `git checkout .`, `git restore .`, `git checkout -f`
+// (they can overwrite an uncommitted edit of a record: a documented limit).
+export const GIT_REWRITE_WHAT = 'a command that can overwrite a reuse record (git apply, git am, git stash pop, git stash apply): run it yourself in a terminal outside Claude Code';
+function gitRewriteSub(args) {
+  let k = 0;
+  while (k < args.length && args[k].startsWith('-')) k += (args[k] === '-C' || args[k] === '-c') ? 2 : 1;
+  const sub = args[k];
+  if (sub === 'apply' || sub === 'am') return sub;
+  if (sub === 'stash') { let j = k + 1; while (j < args.length && args[j].startsWith('-')) j++; if (args[j] === 'pop' || args[j] === 'apply') return `stash ${args[j]}`; }
+  return null;
+}
+/** With a record in the project: a git command whose sub-command is not a plain literal word (a variable, a substitution, $IFS), or a wrapper (sh -c, xargs, env, sudo ...) around git apply, am or stash pop/apply. */
+function gitDisguised(commands) {
+  const WRAP = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ev' + 'al', 'xargs', 'env', 'command', 'sudo', 'nohup', 'exec', 'time', 'nice']);
+  const odd = (t) => /[$`(){}]/.test(t);
+  for (const tokens of commands) {
+    let i = 0;
+    while (i < tokens.length && isAssignment(tokens[i])) i++;
+    const first = path.basename(tokens[i] || '');
+    if (first.startsWith('git') && first !== 'git' && odd(first)) return true; // git${IFS}apply, git$IFSapply
+    if (first === 'git') {
+      let k = i + 1;
+      while (k < tokens.length && tokens[k].startsWith('-') && !odd(tokens[k])) k += (tokens[k] === '-C' || tokens[k] === '-c') ? 2 : 1;
+      if (k < tokens.length && odd(tokens[k])) return true; // git $a p, git ${x:-apply} p, git apply$IFS p
+    }
+    if (WRAP.has(first)) {
+      const words = tokens.slice(i + 1).join(' ').split(/\s+/);
+      const has = (w) => words.some((x) => x === w || x.replace(/[^a-z]/g, '') === w);
+      if (words.some((x) => x === 'git' || x.endsWith('/git')) && (has('apply') || has('am') || (has('stash') && (has('pop') || has('apply'))))) return true;
+    }
+  }
+  return false;
+}
+/** Does a reuse record exist in the working folder or a folder above it (or in a folder a cd on the line names)? */
+function reuseRecordExists(folders) {
+  const has = (dir) => { try { return fs.readdirSync(dir).some((n) => n.endsWith('.reuse.yaml')); } catch { return false; } };
+  for (const f of folders) {
+    let cur = path.resolve(f);
+    for (;;) {
+      if (has(path.join(cur, '.never-twice', 'decisions')) || has(path.join(cur, '.willgt', 'decisions'))) return true;
+      const parent = path.dirname(cur);
+      if (parent === cur) break;
+      cur = parent;
+    }
+  }
+  return false;
+}
 // the old blanket rule, as it was (the token tests only; the rest of the line logic is shared)
 function legacyDirToken(token, markers) {
   let t = token;
@@ -420,7 +495,8 @@ export function bashProtectedHit(command, { env = pickEnv(), cwd = process.cwd()
   const markers = dataFolders(env).map((d) => foldString(d));
   const normalized = normalize(prepareCommand(command));
   const commands = tokenize(normalized);
-  const pending = shellPending(command, normalized, cwd);
+  // the working folder, and every folder a cd on the line moves into (N1: `cd /abs/project && rm -rf .willgt` from another folder)
+  const pending = [cwd, ...cdFolders(command, cwd)].some((c) => shellPending(command, normalized, c));
   const P = pending ? { tok: legacyToken, dir: legacyDirToken } : { tok: protectedToken, dir: protectedDirToken };
   const hasBacktick = command.includes('`'); // the quotes are removed before tokenising, so a backtick substitution is noted here
   const wholeHasMarker = P.tok(normalized, markers);
@@ -430,11 +506,38 @@ export function bashProtectedHit(command, { env = pickEnv(), cwd = process.cwd()
     for (const tokens of commands) for (const t of tokens) if (P.tok(t, markers) || P.dir(t, markers)) return hit(t);
     return hit(normalized.slice(0, 80), 'a protected NeverTwice file or folder');
   };
+  // git apply / am / stash pop / stash apply written through a variable or a substitution (`g=git; $g apply p`, `$(echo git) apply p`): the program cannot be seen, so with a
+  // record in the project the words apply, am or pop next to a variable, `$(` or a backtick are refused
+  if (commands.some((c) => c.some((t) => t === 'apply' || t === 'am' || t === 'pop')) && (command.includes('$') || hasBacktick) && reuseRecordExists([cwd, ...cdFolders(command, cwd)])) return hit('git apply/am/stash', GIT_REWRITE_WHAT);
+  if (gitDisguised(commands) && reuseRecordExists([cwd, ...cdFolders(command, cwd)])) return hit('git apply/am/stash', GIT_REWRITE_WHAT);
+  // a cd INTO a protected folder is refused (as in 0.2.0): the next call would start inside it, where `cp x .` or `cp x ..` names no protected word
+  const protectedDest = (d, base) => { const f = normalize(d); const abs = path.resolve(base, d); return P.tok(f, markers) || P.dir(f, markers) || protectedKind(abs, { cwd, env }) !== null || abs.split(path.sep).some((x) => foldComponent(x) === '.never-twice' || (pending && foldComponent(x) === '.willgt')); };
+  const cds = cdFolders(command, cwd);
+  for (let k = 0; k < cds.length; k++) if (protectedDest(cds[k], '/')) return hit(cds.raws[k], 'a protected NeverTwice folder (a cd into it would make the next call start inside it)');
   for (const c of commands) if (namesNonceFile(c)) return hit(c.find((t) => t.includes('nonce-')) || 'a proof file', 'a proof file (it holds the typed-command proof)');
   // a protected name on the line: every program on it must be a read-only one (also after a pipe, ;, && or $( )
   // a backtick substitution runs a command whose text the quotes-removed tokens cannot show: with a protected name on the line it is refused
-  if ((wholeHasMarker || wholeHasDir) && hasBacktick) return firstProtected();
-  if (wholeHasMarker || wholeHasDir) for (const tokens of commands) if (!readOnlyCommand(tokens)) return firstProtected();
+  // 0.2.1: a line that the quote-aware reader fully understands and that only reads (a cp counts when its destination is not protected) is allowed:
+  // an operator inside quotes, a comment with an apostrophe, a read of the plugin's own source or of a record, a cp FROM a record. Any line it does not understand
+  // (a variable, a substitution, a redirect, an unknown program) is judged by the strict rules below, as before.
+  // a destination is judged against the call's own folder, resolved: `.` and `..` name the folder they point at, and a call that starts INSIDE a protected folder writes nowhere by cp
+  const cwdInside = protectedDest('.', cwd);
+  const cpDest = (d) => cwdInside || protectedDest(d, cwd);
+  if (cwdInside && !isReadOnlyLine(command, { cpDest: () => true })) return hit(shown(cwd).slice(1, -1), 'a write from a folder inside a protected NeverTwice folder (the words of the line cannot name what it writes)');
+  const readsOnly = isReadOnlyLine(command, { cpDest });
+  if (!readsOnly && (wholeHasMarker || wholeHasDir) && hasBacktick) return firstProtected();
+  // (CEO ruling 2026-12-08) the bare everyday forms `git checkout .`, `git checkout -f`, `git restore .`, `git reset --hard` stay allowed on a line that names a protected file elsewhere,
+  // as long as the git command itself names no protected path (when it does, the targeted rules in the loop below refuse it)
+  const bareGit = (tokens) => {
+    let i = 0; while (i < tokens.length && isAssignment(tokens[i])) { if (tokens[i].startsWith('git_')) return false; i++; }
+    if (tokens[i] !== 'git') return false;
+    const args = tokens.slice(i + 1);
+    if (args.some((a) => a === '-c' || a.startsWith('--config-env') || a.startsWith('--exec-path') || a.startsWith('--git-dir') || a.startsWith('--work-tree') || a.startsWith('--namespace') || a.startsWith('--output'))) return false;
+    if (args.some((a) => P.tok(a, markers) || P.dir(a, markers))) return false;
+    const sub = args.find((a) => !a.startsWith('-'));
+    return sub === 'checkout' || sub === 'restore' || sub === 'reset';
+  };
+  if (!readsOnly && (wholeHasMarker || wholeHasDir)) for (const tokens of commands) if (!readOnlyCommand(tokens) && !bareGit(tokens)) return firstProtected();
   for (const tokens of commands) {
     let i = 0;
     while (i < tokens.length && (isAssignment(tokens[i]) || WRAPPERS.has(path.basename(tokens[i])))) {
@@ -445,6 +548,10 @@ export function bashProtectedHit(command, { env = pickEnv(), cwd = process.cwd()
     const prog = path.basename(tokens[i] || '');
     const progBase = stripVersion(prog);
     const args = tokens.slice(i + 1);
+    if (prog === 'git') {
+      const sub = gitRewriteSub(args);
+      if (sub && reuseRecordExists([cwd, ...cdFolders(command, cwd)])) return hit(`git ${sub}`, GIT_REWRITE_WHAT);
+    }
     // redirects: > >> >| &> followed by a protected target, or by a name built with $ (a variable or a command substitution)
     for (let k = 0; k < tokens.length - 1; k++) {
       if (!tokens[k].startsWith('>')) continue;
@@ -513,7 +620,7 @@ function shown(p) {
 }
 /** The deny message: the exact path it blocked, what it is, and how the developer can change it. */
 export function denyReason(target, what) {
-  return `NeverTwice blocked this call because it would change ${shown(target)}: ${what}. These files hold your choices and settings, so only you change them: type the command (/never-twice:choose ..., /never-twice:setup ...) or edit the file yourself in a terminal outside Claude Code. Other files under .willgt/ (for example skills.yaml) are not blocked.`;
+  return `NeverTwice blocked this call because it would change ${shown(target)}: ${what}. These files hold your choices and settings, so only you change them: type the command (/never-twice:choose ..., /never-twice:setup ...) or edit the file yourself in a terminal outside Claude Code. ${TYPED_CHOICE_SENTENCE} Other files under .willgt/ (for example skills.yaml) are not blocked.`;
 }
 
 /**

@@ -178,8 +178,8 @@ test('stop words: "with" alone no longer makes a keyword match; the exact phrase
   write(s.root, 'notes/phrase.md', 'We should retry with exponential backoff when the call fails');
   const again = s.check('retry with exponential backoff');
   assert.match(again.out, /phrase\.md\s+\[your own work, exact match\]/);
-  // a query that is only stop words still works (all tokens are kept)
-  assert.deepEqual(meaningful(['to', 'be', 'or']), ['to', 'be', 'or']);
+  // a query that is only stop words has no meaningful token (0.2.1: it used to keep them all and match almost everything)
+  assert.deepEqual(meaningful(['to', 'be', 'or']), []);
   assert.deepEqual(meaningful(['retry', 'with', 'backoff']), ['retry', 'backoff']);
   assert.ok(STOP_WORDS.has('with') && STOP_WORDS.has('the') && STOP_WORDS.has('and'));
 });

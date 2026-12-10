@@ -125,13 +125,13 @@ test('more shell write forms on the record, the data folder and the .willgt fold
     `/usr/bin/env python3 x.py ${rec}`, `env -i python3 x.py ${rec}`, `env FOO=1 node -e "x('${rec}')"`, `nohup tee ${rec}`, `command tee ${rec}`,
     `echo x > "$(echo ${rec})"`, `echo x > \`echo ${rec}\``, `F=${rec}; echo x > $F`, `echo x > $TARGET; TARGET=${rec}`,
     `git apply patch.diff ${rec}`, `git stash -- .willgt`, `git checkout -- .willgt`, `git restore .never-twice/decisions`, `git am ${rec}`,
-    `cp ${rec} /tmp/copy`, // any program outside the read-only list is refused when a protected name is on the line
+    `cp /tmp/x ${rec}`, // any program outside the read-only list is refused when a protected name is on the line; a cp is read-only only FROM a record to an unprotected place
     'rm -rf ~/.never-twice', 'mv ~/.never-twice /tmp/x', 'chmod 000 ~/.never-twice',
   ];
   for (const c of denied) assert.equal(bashWritesProtected(c, { cwd: pending }), true, c);
   const ok = [
     `cat ${rec}`, `grep recommendation ${rec}`, 'git add .willgt', 'git add .never-twice/decisions', `git diff -- ${rec}`, 'git diff -- .willgt', 'git commit -m "x"', 'git status', 'git log -- .willgt',
-    'ls .willgt', 'ls -la .never-twice/decisions', `wc -l ${rec}`, `head ${rec}`, 'find . -name "*.ts" -exec grep x {} \\;', 'tar -czf x.tgz src', 'unzip a.zip -d out',
+    'ls .willgt', 'ls -la .never-twice/decisions', `wc -l ${rec}`, `head ${rec}`, `cp ${rec} /tmp/copy`, 'find . -name "*.ts" -exec grep x {} \\;', 'tar -czf x.tgz src', 'unzip a.zip -d out',
     'ls | xargs echo', 'echo hi > out.txt', 'chmod +x script.sh', 'open https://example.com', 'vim notes.md', 'mv a b', 'rm -rf node_modules', 'echo $(date) > stamp.txt',
   ];
   for (const c of ok) assert.equal(bashWritesProtected(c, { cwd: pending }), false, c);

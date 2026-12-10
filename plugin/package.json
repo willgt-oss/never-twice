@@ -1,6 +1,6 @@
 {
   "name": "never-twice-plugin",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Local reuse check: search your own past work before you build it again.",
   "type": "module",

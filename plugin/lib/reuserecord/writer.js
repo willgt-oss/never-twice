@@ -215,10 +215,16 @@ export function upsertCapability(text, cap) {
 }
 
 function persist(file, text) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, text.endsWith('\n') ? text : `${text}\n`);
-  fs.renameSync(tmp, file);
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(tmp, text.endsWith('\n') ? text : `${text}\n`);
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* nothing to remove */ }
+    // NB-6: one plain line, never a stack trace (a read-only record folder, a full disk, a folder in the way)
+    throw new RecordError(`the reuse record cannot be written (${e && e.code ? e.code : 'write failed'}): the folder ${path.basename(path.dirname(file))} may be read-only or full; nothing was changed`);
+  }
 }
 
 function write({ projectDir, featureId, need, hits, choice, index, why, now, capabilityIds = [] }) {

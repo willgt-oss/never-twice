@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1
+
+Node 22 or newer is still required.
+
+Changes you will notice:
+
+- Your AI can now read the plugin's own files and search for the person-only words with plain read-only commands (for example `cat`, `grep`, `ls`, `head`, `tail`, `wc`, `diff`, `sed -n`), and copy a record out of a protected folder with `cp`. Anything that writes, or that the check cannot read with certainty, is still refused, and the refusal text now says that only a command you type yourself (`/never-twice:choose`) counts as your choice.
+- A plain `git add` and `git commit` of a record still pass. The git commands that load a patch or a stash into your files (`apply`, `am`, `stash pop`, `stash apply`) are now refused while a record exists in the project. The README lists what the shell check still cannot see (commands built from pieces, an alias set through git config, a pipe into a shell).
+- On an old Node (below 22) the safety check now reads up to 64 MB of a tool call (it was 4 MB); a longer call is refused with one plain line.
+- A reuse record is never replaced by a second writer, a read-only record folder gives one plain line instead of an error trace, and several NeverTwice processes moving the same older records at once no longer print a false alarm.
+- A need made only of everyday words (for example "the", "a", "of") finds nothing instead of matching everything.
+- The shell check follows a `cd` on the same line when it judges the older records folder, and the README now says that every line break starts a new command.
+
 ## 0.2.0
 
 Changes you will notice:

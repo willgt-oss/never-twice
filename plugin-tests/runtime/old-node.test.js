@@ -134,7 +134,7 @@ test('OLD NODE: the fail-soft branch of run.sh is plain POSIX shell and plain ut
   assert.ok(!/\bpython|\bperl\b|\bruby\b|\bawk\b|\bbash\b|\bjq\b|node\s+["$-]|\bnpx\b/.test(code.replace(/node -v/g, '')), 'no interpreter other than the shell');
   assert.ok(!/<<<|\$'|\bfunction\b|\blocal\b|\bsource\b|==|=\(|\$\{[A-Za-z_]+\/|\$\(\(|\becho -e|\bset -o pipefail/.test(code.replace(/\[\[:[a-z]+:\]\]/g, '')), 'no bash-ism (the POSIX [[:space:]] classes are fine)');
   const used = new Set([...code.replace(/'[^']*'/g, "''").matchAll(/(?:^|[|;&(]\s*|\bthen\s+|\bdo\s+|\$\()\s*([a-z][a-z0-9_-]*)\b/gm)].map((m) => m[1]));
-  const allowed = new Set(['case', 'if', 'then', 'fi', 'else', 'esac', 'node', 'printf', 'sed', 'head', 'tr', 'cut', 'id', 'date', 'cat', 'echo', 'exit', 'grep', 'umask', 'test', 'dd', 'find', 'mkdir', 'set', 'deny-choose', 'issue-nonce']);
+  const allowed = new Set(['case', 'if', 'then', 'fi', 'else', 'esac', 'node', 'printf', 'sed', 'head', 'tr', 'cut', 'wc', 'id', 'date', 'cat', 'echo', 'exit', 'grep', 'umask', 'test', 'dd', 'find', 'mkdir', 'set', 'deny-choose', 'issue-nonce']);
   for (const u of used) assert.ok(allowed.has(u), `a command outside the plain set: ${u}`);
   for (const sh of SHELLS) assert.equal(spawnSync(sh, ['-n', RUN]).status, 0, `${sh} -n`);
   // the branch is only for the two hook subcommands
@@ -196,4 +196,53 @@ for (const sh of SHELLS) {
 test('OLD NODE: the message no longer promises protection (wording): it says "only partly protected (a simple name check)"', () => {
   const src = fs.readFileSync(RUN, 'utf8');
   assert.ok(!/cannot be changed by your AI/.test(src)); assert.match(src, /its records and settings are only partly protected \(a simple name check\)/);
+});
+
+// NB-14: the old-Node guard reads up to 64 MB (head -c 67108864); a longer input is refused with one plain line, never scanned in part.
+const BIGCAP = 64 * 1024 * 1024;
+const CAPLINE = 'NeverTwice cannot check this tool call on a Node below 22: it is over 64 MB, so it is refused. Upgrade Node to 22 or newer.';
+function bigInput(padBytes, tail) {
+  const head = '{"session_id":"big","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ';
+  return head + 'a'.repeat(padBytes) + tail + '"},"cwd":"/tmp"}';
+}
+for (const sh of SHELLS) {
+  test(`OLD NODE NB-14 [${sh}]: a protected name after 5 MB of padding is DENIED; 50 MB benign input is allowed fast; over the cap is refused with one plain line`, () => {
+    const env = ENVS['a stub node printing v20.19.5'](); const tmp = tmpDir('nt-oldnode-tmp');
+    const t0 = Date.now();
+    const late = hook(sh, 'deny-choose', bigInput(5 * 1024 * 1024, ' > .never-twice/decisions/x.reuse.yaml'), env, tmp);
+    assert.equal(late.status, 2, `${late.stdout}${late.stderr}`.slice(0, 300)); assert.equal(late.stderr.trim(), REASON);
+    const benign = hook(sh, 'deny-choose', bigInput(50 * 1024 * 1024, ' done'), env, tmp);
+    assert.equal(benign.status, 0, benign.stderr.slice(0, 300));
+    assert.ok(Date.now() - t0 < 60000, 'fast');
+    const over = hook(sh, 'deny-choose', bigInput(BIGCAP + 1024, ' done'), env, tmp);
+    assert.equal(over.status, 2); assert.equal(over.stderr.trim(), CAPLINE);
+    const overNonce = hook(sh, 'issue-nonce', bigInput(BIGCAP + 1024, ' done'), env, tmp);
+    assert.equal(overNonce.status, 0);
+  });
+  test(`OLD NODE NB-14 [${sh}]: a closed stdin exits 0 in under 1 s; empty stdin and NUL bytes exit 0`, () => {
+    const env = ENVS['a stub node printing v20.19.5'](); const tmp = tmpDir('nt-oldnode-tmp');
+    const t0 = Date.now();
+    const closed = spawnSync('/bin/sh', ['-c', `exec ${sh} "$0" deny-choose <&-`, RUN], { encoding: 'utf8', timeout: 5000, env: { PATH: env.PATH, TMPDIR: tmp } });
+    assert.equal(closed.status, 0, closed.stderr); assert.ok(Date.now() - t0 < 1000, 'closed stdin is fast');
+    assert.equal(hook(sh, 'deny-choose', '', env, tmp).status, 0);
+    assert.equal(hook(sh, 'deny-choose', '\0\0\0\0', env, tmp).status, 0);
+  });
+}
+
+// B-3 (QA of PR 198): the cap is exact also from a PIPE: cap + 1, cap + 34 are refused, the cap itself passes.
+function exactBytes(total, tail) {
+  const head = '{"session_id":"cap","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ';
+  const end = tail + '"},"cwd":"/tmp"}';
+  return head + 'a'.repeat(total - head.length - end.length) + end;
+}
+for (const sh of SHELLS) test(`OLD NODE B-3 [${sh}]: through a pipe an input of cap+1 and cap+34 bytes is refused with the plain line (also with the name after the cut); exactly the cap is allowed`, () => {
+  const env = ENVS['a stub node printing v20.19.5'](); const tmp = tmpDir('nt-oldnode-tmp');
+  for (const extra of [1, 34]) {
+    const r = hook(sh, 'deny-choose', exactBytes(BIGCAP + extra, ' ; cp x .never-twice/decisions/f.reuse.yaml'), env, tmp);
+    assert.equal(r.status, 2, `cap+${extra}: ${r.stderr.slice(0, 200)}`); assert.equal(r.stderr.trim(), CAPLINE);
+  }
+  const ok = hook(sh, 'deny-choose', exactBytes(BIGCAP, ' done'), env, tmp);
+  assert.equal(ok.status, 0, ok.stderr.slice(0, 200));
+  const at = hook(sh, 'deny-choose', exactBytes(BIGCAP, ' ; cp x .never-twice/decisions/f.reuse.yaml'), env, tmp);
+  assert.equal(at.status, 2); assert.equal(at.stderr.trim(), REASON, 'the name inside the cap is still denied');
 });

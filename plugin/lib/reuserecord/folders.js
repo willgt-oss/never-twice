@@ -22,6 +22,8 @@ function noteIgnored(projectDir) {
   return out;
 }
 const isRecord = (n) => n.endsWith(RECORD_SUFFIX);
+// The saved older copy of a collision (<id>.from-willgt.reuse.yaml, <id>.from-willgt-2.reuse.yaml, ...): the person's older record kept for them to read, NOT one more record of a search.
+const COLLISION = /\.from-willgt(-\d+)?\.reuse\.yaml$/;
 const listRecords = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && isRecord(e.name)).map((e) => e.name).sort(); } catch { return []; } };
 
 /** Is this path, resolved through every link, inside the project (also resolved)? A folder that leads outside the project is never read or written. */
@@ -53,14 +55,21 @@ export function recordDirs(projectDir) {
   return out;
 }
 
-/** Copy to a temporary name in the folder of the target, check the bytes, flush, then rename: a half-copied file is never the active file. */
+/** Copy to a temporary name in the folder of the target, check the bytes, flush, then LINK it to the final name and remove the temporary name: a half-copied file is never
+ *  the active file, and a file that already holds the final name is never replaced (the link fails with EEXIST: the first writer wins). Where the file system cannot
+ *  link, the last step is a check and a rename. */
 export function copyAtomic(src, destDir, finalName, bytes) {
   const tmp = path.join(destDir, `.${finalName}.tmp-${process.pid}`);
   try {
     fs.copyFileSync(src, tmp, fs.constants.COPYFILE_EXCL);
     if (!fs.readFileSync(tmp).equals(bytes)) throw new Error('the copy differs from the original');
     const fd = fs.openSync(tmp, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    fs.renameSync(tmp, path.join(destDir, finalName));
+    const final = path.join(destDir, finalName);
+    try { fs.linkSync(tmp, final); fs.unlinkSync(tmp); } catch (e) {
+      if (e.code === 'EEXIST') throw e;
+      if (fs.existsSync(final)) { const x = new Error(`${finalName} already exists`); x.code = 'EEXIST'; throw x; }
+      fs.renameSync(tmp, final); // no hard links here (EPERM, ENOTSUP, EXDEV, ...)
+    }
   } catch (e) { try { fs.unlinkSync(tmp); } catch { /* nothing to remove */ } throw e; }
 }
 /** A leftover temporary file of a copy that was cut short (a crash, a kill) is not a record: remove it when the process that made it is gone. */
@@ -81,6 +90,7 @@ export function listRecordFiles(projectDir) {
   const seen = new Map();
   for (const { dir, legacy } of recordDirs(projectDir)) {
     for (const name of listRecords(dir)) {
+      if (COLLISION.test(name)) continue; // NB-7: the saved older copy of a collision is not read as one more record
       if (!seen.has(name)) seen.set(name, { name, file: path.join(dir, name), legacy, shadowedLegacy: false });
       else seen.get(name).shadowedLegacy = true;
     }
@@ -134,24 +144,33 @@ export function migrateDecisions(projectDir) {
   if (!canWrite(newDir)) return stop('the new folder is read-only');
   cleanLeftovers(newDir);
   const done = [];
+  const gone = (e) => e && e.code === 'ENOENT';
+  const drop = (f) => { try { fs.unlinkSync(f); } catch (e) { if (!gone(e)) throw e; } }; // ENOENT: a peer process moved it first: it is done
   for (const name of names) {
     const src = path.join(oldDir, name);
-    let target = name;
-    let dest = path.join(newDir, target);
-    let renamedFrom = null;
     try {
-      const bytes = fs.readFileSync(src);
-      if (fs.existsSync(dest)) {
-        if (fs.readFileSync(dest).equals(bytes)) { fs.unlinkSync(src); res.moved.push(name); done.push(name); continue; } // already there, identical
-        const stem = name.slice(0, -RECORD_SUFFIX.length);
-        let n = 1; target = `${stem}.from-willgt${RECORD_SUFFIX}`;
-        while (fs.existsSync(path.join(newDir, target))) target = `${stem}.from-willgt-${++n}${RECORD_SUFFIX}`;
-        dest = path.join(newDir, target); renamedFrom = name;
+      let bytes;
+      try { bytes = fs.readFileSync(src); } catch (e) { if (gone(e)) continue; throw e; } // NB-15: a peer process moved it already: nothing to report
+      let target = name; let renamedFrom = null; let moved = false;
+      for (let attempt = 0; attempt < 50 && !moved; attempt++) {
+        const dest = path.join(newDir, target);
+        if (fs.existsSync(dest)) {
+          if (fs.readFileSync(dest).equals(bytes)) { drop(src); res.moved.push(renamedFrom || name); done.push(target); moved = true; break; } // already there, identical
+          const stem = name.slice(0, -RECORD_SUFFIX.length);
+          let n = 1; target = `${stem}.from-willgt${RECORD_SUFFIX}`;
+          while (fs.existsSync(path.join(newDir, target))) target = `${stem}.from-willgt-${++n}${RECORD_SUFFIX}`;
+          renamedFrom = name; continue;
+        }
+        try { copyAtomic(src, newDir, target, bytes); } catch (e) {
+          if (e.code === 'EEXIST') continue; // a peer wrote this name between the check and the link: it is kept, look again
+          if (gone(e)) { moved = true; break; } // the source vanished under the copy: a peer moved it
+          throw e;
+        }
+        drop(src); // the old file goes only after the copy is in place
+        if (renamedFrom) res.renamed.push({ from: renamedFrom, to: target }); else res.moved.push(name);
+        done.push(target); moved = true;
       }
-      copyAtomic(src, newDir, target, bytes); // the active name appears only when the whole copy is there and checked
-      fs.unlinkSync(src); // the old file goes only after the rename
-      if (renamedFrom) res.renamed.push({ from: renamedFrom, to: target }); else res.moved.push(name);
-      done.push(target);
+      if (!moved) throw Object.assign(new Error('too many name collisions'), { code: 'ECOLLISION' });
     } catch (e) {
       res.refused = `a record could not be moved (${e.code || e.message})`;
       res.lines.push(`Not every reuse record could be moved from ${OLD_DECISIONS_DIR.split(path.sep).join('/')}/ to ${DECISIONS_DIR.split(path.sep).join('/')}/ (${res.refused}); the ones left are still read from the old folder. No record was lost.`);

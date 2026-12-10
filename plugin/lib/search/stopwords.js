@@ -9,8 +9,7 @@ export const STOP_WORDS = new Set([
   'was', 'we', 'were', 'what', 'when', 'where', 'which', 'who', 'why', 'will', 'with', 'would', 'you', 'your',
 ]);
 
-/** The query tokens that mean something; when every token is a stop word, all of them are kept. */
+/** The query tokens that mean something. A need made only of stop words has none: it gets no keyword hits (a file whose name is exactly that phrase still matches as an exact phrase). */
 export function meaningful(tokens) {
-  const kept = tokens.filter((t) => !STOP_WORDS.has(t));
-  return kept.length > 0 ? kept : tokens;
+  return tokens.filter((t) => !STOP_WORDS.has(t));
 }

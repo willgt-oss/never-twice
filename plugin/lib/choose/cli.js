@@ -9,11 +9,12 @@ import path from 'node:path';
 import { defaultDataDir } from '../contract/env.js';
 import { pickEnv } from '../util/env.js';
 import { applyChoice } from '../contract/feature.js';
+import { TYPED_CHOICE_SENTENCE } from './guard.js';
 import { loadLastCheck } from './lastcheck.js';
 import { CHOICES } from './record.js';
 import { isKebab } from '../reuserecord/yaml.js';
 
-export const REFUSAL = 'Refused: choosing is for the developer only. Type /never-twice:choose reuse <n>, adapt <n> or build yourself.';
+export const REFUSAL = 'Refused: choosing is for the developer only. Type /never-twice:choose reuse <n>, adapt <n> or build yourself. ' + TYPED_CHOICE_SENTENCE;
 export const USAGE = 'Usage: /never-twice:choose reuse <n> | adapt <n> [--why <words>] | build [--why <words>]   (optional first: --project-dir <dir> --feature-id <id>)';
 
 /**

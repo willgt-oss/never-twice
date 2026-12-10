@@ -69,7 +69,7 @@ test('Edit, Write, MultiEdit and NotebookEdit are denied on the record, the data
       assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
       const reason = JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason;
       assert.match(reason, /^NeverTwice blocked this call because it would change /); assert.ok(reason.includes(path.basename(p)), `the message names the path (${path.basename(p)}): ${reason}`);
-      assert.match(reason, /only you change them: type the command .* or edit the file yourself in a terminal outside Claude Code\. Other files under \.willgt\/ \(for example skills\.yaml\) are not blocked\./);
+      assert.match(reason, /only you change them: type the command .* or edit the file yourself in a terminal outside Claude Code\. Only a choice the person types as \/never-twice:choose counts; a call by the AI to the engine does not\. Other files under \.willgt\/ \(for example skills\.yaml\) are not blocked\./);
     }
   }
 });

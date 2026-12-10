@@ -149,7 +149,7 @@ test('WILLGT a symlink into the older records folder: a Write through it is refu
 // ---- the message
 test('WILLGT the deny message names the exact path it blocked, what it is, and how the developer can change it (file tools and shell)', () => {
   const p = project('pending');
-  const want = /^NeverTwice blocked this call because it would change (.+): (.+)\. These files hold your choices and settings, so only you change them: type the command \(\/never-twice:choose \.\.\., \/never-twice:setup \.\.\.\) or edit the file yourself in a terminal outside Claude Code\. Other files under \.willgt\/ \(for example skills\.yaml\) are not blocked\.$/;
+  const want = /^NeverTwice blocked this call because it would change (.+): (.+)\. These files hold your choices and settings, so only you change them: type the command \(\/never-twice:choose \.\.\., \/never-twice:setup \.\.\.\) or edit the file yourself in a terminal outside Claude Code\. Only a choice the person types as \/never-twice:choose counts; a call by the AI to the engine does not\. Other files under \.willgt\/ \(for example skills\.yaml\) are not blocked\.$/;
   for (const tool of TOOLS) {
     const rel = '.willgt/decisions/f.reuse.yaml'; const abs = path.join(p.root, rel);
     const r = file(p, tool, rel); const m = want.exec(r.reason);

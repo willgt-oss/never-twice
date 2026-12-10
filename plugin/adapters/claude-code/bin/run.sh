@@ -39,9 +39,18 @@ case "$1" in
       *) [ "$NT_MAJOR" -lt 22 ] && NT_OLD=1 ;;
     esac
     if [ "$NT_OLD" = 1 ]; then
-      # stdin: read at most 4 MB, and only when fd 0 is open and not a terminal (a closed or unreadable stdin means an empty input: allow, never hang)
-      NT_IN=""
-      if [ ! -t 0 ]; then NT_IN=$(dd bs=4096 count=1024 2>/dev/null); fi
+      # stdin: read at most 64 MB + 1 byte in ONE head -c 67108865 (an exact byte count, also from a pipe), and only when fd 0 is open and not a terminal (a closed or
+      # unreadable stdin means an empty input: allow, never hang). More than 64 MB (67108864 bytes, counted with wc -c) is not scanned in part (a protected name could sit
+      # after the cut): the guard refuses it with one plain line, the prompt hook allows it. A NUL byte is read as the letter x (the shell cannot hold a NUL).
+      NT_IN=""; NT_OVER=0
+      if [ ! -t 0 ]; then
+        NT_IN=$(head -c 67108865 2>/dev/null | tr '\000' x)
+        if [ "$(printf '%s' "$NT_IN" | wc -c)" -gt 67108864 ]; then NT_OVER=1; fi
+      fi
+      if [ "$1" = deny-choose ] && [ "$NT_OVER" = 1 ]; then
+        echo 'NeverTwice cannot check this tool call on a Node below 22: it is over 64 MB, so it is refused. Upgrade Node to 22 or newer.' >&2
+        exit 2
+      fi
       NT_SID=$(printf '%s' "$NT_IN" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 | tr -c 'A-Za-z0-9_-' '_' | cut -c 1-64)
       [ -n "$NT_SID" ] || NT_SID="user$(id -u 2>/dev/null)-$(date +%Y%m%d 2>/dev/null)"
       if [ "$1" = deny-choose ]; then

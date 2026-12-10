@@ -8,6 +8,7 @@
 // to the AI and the slash command is developer-only; this guard blocks the obvious path.
 
 import { foldString } from './fold.js';
+import { isReadOnlyLine } from './readonly.js';
 
 export const MAX_COMMAND_CHARS = 200000;
 
@@ -52,8 +53,11 @@ function runLauncher(n) {
   return false;
 }
 
+// The one sentence every choice-related refusal, the skill and the command text carry (a test greps for it).
+export const TYPED_CHOICE_SENTENCE = 'Only a choice the person types as /never-twice:choose counts; a call by the AI to the engine does not.';
+
 export const DENY_REASON =
-  'Blocked: recording a reuse/adapt/build choice is for the developer only. Ask the developer to type /never-twice:choose reuse <n>, /never-twice:choose adapt <n> or /never-twice:choose build themselves.';
+  'Blocked: recording a reuse/adapt/build choice is for the developer only. Ask the developer to type /never-twice:choose reuse <n>, /never-twice:choose adapt <n> or /never-twice:choose build themselves. ' + TYPED_CHOICE_SENTENCE;
 
 /** Remove characters that are used to split a word in a shell (quotes, backslash, backtick, caret) and lowercase. */
 export function normalize(command) {
@@ -80,6 +84,9 @@ export function normalize(command) {
 export function checkBashCommand(command) {
   if (typeof command !== 'string') return { deny: false };
   if (command.length > MAX_COMMAND_CHARS) return { deny: true, reason: 'Blocked: command too long to check.' };
+  // 0.2.1: a line that only READS (cat, grep, ls, head, sed -n, git log ... and pipes between them, fully understood) can run nothing: the person-only words in it are text
+  // to read or search (the plugin's own source), not a call. Anything the reader does not understand is judged by the word lists below, as before.
+  if (isReadOnlyLine(command)) return { deny: false };
   const n = normalize(command);
   for (const needle of NEEDLES) if (n.includes(needle)) return { deny: true, reason: DENY_REASON };
   const padded = ` ${n}`; // a script named at the very start of the command still has a space before it
